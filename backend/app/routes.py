@@ -1,5 +1,5 @@
 """Authenticated discovery of explicitly seeded demo profiles."""
-from flask import Blueprint, jsonify
+from flask import Blueprint, g, jsonify
 from sqlalchemy.orm import selectinload
 from werkzeug.exceptions import NotFound
 
@@ -7,6 +7,8 @@ from .auth.security import login_required
 from .demo import DEMO_KEYS
 from .extensions import db
 from .models import User
+from .matching import match, normalize_location
+from .preferences.validation import WRITABLE_FIELDS
 from .preferences.routes import serialize_lifestyle
 
 discovery = Blueprint("discovery", __name__)
@@ -49,5 +51,41 @@ def get_roommate(roommate_id):
     if user is None:
         raise NotFound("Roommate profile not found.")
     response = jsonify({"roommate": serialize_roommate(user)})
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def matching_answers(user):
+    """Translate eagerly loaded ORM rows without converting Decimal amounts or dates."""
+    housing = user.housing_preference
+    return {"housing": {field: getattr(housing, field) for field in WRITABLE_FIELDS} if housing else {},
+            "lifestyle": {row.question_key: {"own_answer": row.own_answer,
+                                            "roommate_answer": row.roommate_answer,
+                                            "is_requirement": row.is_requirement}
+                          for row in user.lifestyle_preferences}}
+
+
+@discovery.get("/recommendations")
+@login_required
+def recommendations():
+    """Rank visible same-city candidates against the signed-in user's saved answers."""
+    # Load the viewer and visible candidates together: no query inside the scoring loop.
+    users = db.session.execute(db.select(User).where(
+        (User.id == g.user.id) | User.demo_key.in_(DEMO_KEYS)).options(
+            selectinload(User.housing_preference), selectinload(User.lifestyle_preferences))).scalars().all()
+    viewer = matching_answers(next(user for user in users if user.id == g.user.id))
+    city = normalize_location(viewer["housing"].get("city"))
+    results = []
+    for user in users:
+        if user.id == g.user.id:
+            continue
+        candidate = matching_answers(user)
+        if not city or normalize_location(candidate["housing"].get("city")) != city:
+            continue
+        result = match(viewer, candidate)
+        if result is not None:
+            results.append({"roommate": serialize_roommate(user), **result})
+    results.sort(key=lambda result: (-result["mutual_score"], result["roommate"]["id"]))
+    response = jsonify({"recommendations": results})
     response.headers["Cache-Control"] = "no-store"
     return response

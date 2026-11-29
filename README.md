@@ -165,6 +165,115 @@ For a manual check, register a disposable account, save and reload profile answe
 complete setup, browse and filter demo profiles, then sign out and sign in again.
 Check the forms and profile comparisons at desktop and mobile widths.
 
+## Roommate recommendations
+
+`GET /api/recommendations` requires the existing signed-in session and returns
+`{"recommendations": [...]}` with `Cache-Control: no-store`. No user ID parameter
+is accepted. Unauthenticated requests return the usual JSON error with HTTP 401.
+An empty list means no visible pair has both verified requirements and two
+assessable directional averages. The frontend has not been switched to this endpoint.
+
+Each recommendation contains:
+
+| Property | Meaning |
+| --- | --- |
+| `roommate` | The existing `/api/roommates/<id>` profile object, including housing, answers, lifestyle, and photo URL; no email or credentials |
+| `mutual_score` | Unrounded number from 0 to 100; sort descending, with ascending roommate ID for ties |
+| `viewer_to_candidate` | How well the candidate meets the signed-in viewer's preferences |
+| `candidate_to_viewer` | How well the viewer meets the candidate's preferences |
+
+Each direction includes `score` (0–1), `requirements_passed` (true for returned
+pairs), `assessed_flexible_count`, and `fields`. Field details contain `section`
+(`housing` or `lifestyle`), `field`, `score` (0–1 or null), `is_requirement`,
+`status`, and `included_in_average`. Lifestyle details also contain the directional
+`preference` and the other person's `personal_answer`.
+
+Statuses are `assessed` for a known flexible comparison, `passed` for a verified
+must-have, `missing` for an unknown comparison, and `no_preference` for an explicit
+unrestricted preference. Internally, `conflict` identifies a failed must-have;
+those pairs never appear in the response. A missing must-have also excludes the
+pair. Passed requirements, missing values, and explicit no-preference values add
+no weight; an assessed zero does. If either direction has no flexible comparisons,
+the pair is unscored and omitted. Otherwise the mutual score is
+`100 * 2 * a * b / (a + b)`, or zero when either average is zero.
+
+Example from `test_saved_answers_rank_visible_candidates` (profile properties and
+remaining field details abbreviated here):
+
+```json
+{
+  "recommendations": [
+    {
+      "roommate": {"id": 3, "full_name": "Jordan", "is_demo": true},
+      "mutual_score": 100.0,
+      "viewer_to_candidate": {
+        "score": 1.0,
+        "requirements_passed": true,
+        "assessed_flexible_count": 1,
+        "fields": [
+          {"section": "housing", "field": "neighborhood", "score": 1.0,
+           "is_requirement": false, "status": "assessed", "included_in_average": true}
+        ]
+      },
+      "candidate_to_viewer": {
+        "score": 1.0,
+        "requirements_passed": true,
+        "assessed_flexible_count": 1,
+        "fields": [
+          {"section": "housing", "field": "neighborhood", "score": 1.0,
+           "is_requirement": false, "status": "assessed", "included_in_average": true}
+        ]
+      }
+    }
+  ]
+}
+```
+
+That test returns Jordan (100), Priya (100), then Maya (0). The actual `fields`
+arrays include all four housing comparisons followed by lifestyle topics in the
+backend questionnaire's order, including unknown and skipped topics.
+
+### Stored-answer mapping and rules
+
+- Onboarding saves housing through `PATCH /api/preferences/housing` and each
+  lifestyle pair through `PUT /api/preferences/lifestyle/<question_key>`.
+  `housing_preferences` is one row per user; `lifestyle_preferences` is keyed by
+  `(user_id, question_key)`. `login_required` resolves `session["user_id"]` to
+  `g.user`. The route loads the viewer and visible candidates with `selectinload`
+  for both relationships, then maps them once to plain inputs for the pure matcher.
+- Visibility remains restricted to the four recognized demo identities, matching
+  existing discovery and detail routes. Other real accounts remain private. Only
+  other users with a nonempty matching search city are candidates. City and
+  neighborhood comparison uses Unicode case folding and collapsed whitespace.
+  City is always an eligibility filter, regardless of `city_is_requirement`, and
+  never contributes an extra point to the average.
+- Housing compares neighborhood, budget, move-in date, and lease length separately.
+  Their flags are respectively `neighborhood_is_requirement`,
+  `budget_is_requirement`, `move_in_is_requirement`, and `lease_is_requirement`.
+  The frontend currently exposes neighborhood and budget toggles; all stored flags
+  are honored. Housing values are shared plans rather than separate personal and
+  roommate answers, so field scores are symmetric but weighting can differ.
+- Budgets keep ORM `Decimal` amounts. Both endpoints of both ranges are needed;
+  a partial range is unknown. Overlap, including touching endpoints, scores 1;
+  otherwise the score is `max(0, 1 - gap / 200)`. Dates use
+  `max(0, 1 - days_apart / 28)` with no allowance. Lease length scores
+  `shorter / longer`; neighborhoods score 1 for equality and 0 otherwise.
+- Lifestyle compares `roommate_answer` against the other's `own_answer`, with
+  `is_requirement` applying only in that direction. Rank order comes from
+  `preferences/questions.py`, never alphabetical sorting. Cleanliness, noise,
+  and roommate dynamic use normalized rank distance. Daytime and overnight guests
+  are separate maximum-frequency comparisons, losing 0.25 per excess band.
+  Sleep uses exact categories, including `flexible`. Pets require `no_pets` when
+  specified; smoking `outside_only` accepts `non_smoker` or `outside_only`, while
+  `non_smoker` accepts only itself.
+- The older `guests` topic still exists in the backend questionnaire but is absent
+  from the current form. It uses exact category matching because it has no defined
+  weekly maximum; its saved requirements are still checked. Missing rows and null
+  answers remain unknown, separate from `no_preference`. Archived `legacy_answers`
+  and personal profile details are not scored. Onboarding completion itself is not
+  an additional gate: the actual saved comparisons determine eligibility.
+- No prototype notebook was present. No schema migration or new dependency is needed.
+
 ## DB schema
 
 ![Room Find database schema](docs/db-schema.png)
