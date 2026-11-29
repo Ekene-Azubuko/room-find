@@ -49,6 +49,28 @@ export type Roommate = {
   lifestyle: Record<string, string | null>;
   answers?: Answer[];
 };
+export type ComparisonField = {
+  section: "housing" | "lifestyle";
+  field: string;
+  score: number | null;
+  is_requirement: boolean;
+  status: "assessed" | "passed" | "missing" | "no_preference" | "conflict";
+  included_in_average: boolean;
+  preference?: string | null;
+  personal_answer?: string | null;
+};
+export type DirectionalFit = {
+  score: number;
+  requirements_passed: boolean;
+  assessed_flexible_count: number;
+  fields: ComparisonField[];
+};
+export type Recommendation = {
+  roommate: Roommate;
+  mutual_score: number;
+  viewer_to_candidate: DirectionalFit;
+  candidate_to_viewer: DirectionalFit;
+};
 
 /** Preserve the server's HTTP status so callers can distinguish expired sessions. */
 export class ApiError extends Error {
@@ -111,6 +133,9 @@ export function createApiClient() {
     }
   }
   return {
+    /** Read eligible recommendations in the backend's mutual-score order. */
+    recommendations: () =>
+      request<{ recommendations: Recommendation[] }>("/recommendations"),
     /** List seeded discovery profiles without compatibility ranking. */
     roommates: () => request<{ roommates: Roommate[] }>("/roommates"),
     /** Read a demo roommate by ID; private accounts are never exposed. */

@@ -113,3 +113,17 @@ test("an HTML proxy failure produces a readable error", async () => {
     status: 502,
   });
 });
+
+test("recommendations use the authenticated endpoint and retain zero scores and backend order", async () => {
+  const recommendations = [
+    { roommate: { id: 8 }, mutual_score: 79.6 },
+    { roommate: { id: 2 }, mutual_score: 0 },
+  ];
+  const calls = fakeServer([Response.json({ recommendations })]);
+  assert.deepEqual(await createApiClient().recommendations(), {
+    recommendations,
+  });
+  assert.equal(calls[0].url, "/api/recommendations");
+  assert.equal(calls[0].options?.credentials, "same-origin");
+  assert.equal(calls[0].options?.cache, "no-store");
+});

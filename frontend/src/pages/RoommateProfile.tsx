@@ -1,12 +1,23 @@
-import { answerLabel, initialChoices, type Question } from "./setup/options";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useApi } from "../api/ApiContext";
 import { useAuth } from "../api/AuthContext";
-import { ApiError, type Answer, type Roommate } from "../api/client";
+import {
+  ApiError,
+  type DirectionalFit,
+  type Housing,
+  type Recommendation,
+  type Roommate,
+} from "../api/client";
 import { DiscoverHeader } from "../components/DiscoverHeader";
 import { Icon, type IconName } from "../components/Icon";
 import { budgetLabel, lifestyleLabel, moveInLabel } from "./discovery";
+import {
+  assessmentLabel,
+  comparisonAnswer,
+  comparisonTopics,
+  housingAnswer,
+} from "./compatibility";
 
 /** Present one saved profile fact without claiming a match to the viewer. */
 function ProfileFact({
@@ -31,120 +42,103 @@ function ProfileFact({
   );
 }
 
-const comparisonTopics: Record<Question, string> = {
-  cleanliness: "Cleanliness",
-  noise: "Noise at home",
-  sleep_schedule: "Sleep schedule",
-  pets: "Pets",
-  smoking: "Smoking",
-  roommate_dynamic: "Roommate dynamic",
-  daytime_visitors: "Daytime visitors",
-  overnight_guests: "Overnight guests",
-};
-
-/** Compare saved habits and expectations with one column per person. */
-function AnswerComparison({
-  ownAnswers,
+/** Explain one backend directional score in the returned field order. */
+export function AnswerComparison({
+  direction,
+  viewerHousing,
   roommate,
-  hard,
+  reverse = false,
 }: {
-  ownAnswers: Answer[];
+  direction: DirectionalFit;
+  viewerHousing: Housing | null;
   roommate: Roommate;
-  hard: boolean;
+  reverse?: boolean;
 }) {
-  const topics = (Object.keys(initialChoices) as Question[]).filter((key) => {
-    const you = ownAnswers.find((answer) => answer.question_key === key);
-    const them = roommate.answers?.find(
-      (answer) => answer.question_key === key,
-    );
-    return Boolean(you?.is_requirement || them?.is_requirement) === hard;
-  });
-  const title = hard ? "Hard requirements" : "Shared lifestyle preferences";
+  const title = reverse
+    ? "How well you meet their preferences"
+    : "How well they meet your preferences";
+  const preferredHousing = reverse ? roommate.housing : viewerHousing;
+  const personalHousing = reverse ? viewerHousing : roommate.housing;
   return (
     <section className="profile-panel comparison-panel">
       <div className="profile-panel-heading">
-        <span className={`section-symbol${hard ? "" : " lavender"}`}>
-          <Icon name={hard ? "check" : "sparkles"} />
+        <span className="section-symbol lavender">
+          <Icon name="sparkles" />
         </span>
         <div>
           <h2>{title}</h2>
           <p>
-            {hard
-              ? "The preferences either of you considers essential"
-              : "A closer look at your everyday habits and preferences"}
+            {Math.round(direction.score * 100)}% fit ·{" "}
+            {direction.assessed_flexible_count} scored flexible preferences
           </p>
         </div>
       </div>
-      {topics.length ? (
-        <table className="answer-comparison" aria-label={title}>
-          <colgroup>
-            <col className="comparison-label-column" />
-            <col />
-            <col />
-          </colgroup>
-          <thead>
-            <tr>
-              <th scope="col">At a glance</th>
-              <th scope="col">You</th>
-              <th scope="col">{roommate.full_name}</th>
+      <table className="answer-comparison" aria-label={title}>
+        <colgroup>
+          <col className="comparison-label-column" />
+          <col />
+          <col />
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col">At a glance</th>
+            <th scope="col">
+              {reverse ? "Their preference or plan" : "Your preference or plan"}
+            </th>
+            <th scope="col">
+              {reverse ? "Your answer or plan" : "Their answer or plan"}
+            </th>
+          </tr>
+        </thead>
+        {direction.fields.map((field) => (
+          <tbody key={`${field.section}.${field.field}`}>
+            <tr className="comparison-topic">
+              <th colSpan={3} scope="rowgroup">
+                {comparisonTopics[field.field] || field.field}
+              </th>
             </tr>
-          </thead>
-          {topics.map((key) => {
-            const answers = [
-              ownAnswers.find((answer) => answer.question_key === key),
-              roommate.answers?.find((answer) => answer.question_key === key),
-            ];
-            return (
-              <tbody key={key}>
-                <tr className="comparison-topic">
-                  <th colSpan={3} scope="rowgroup">
-                    {comparisonTopics[key]}
-                  </th>
-                </tr>
-                <tr>
-                  <th scope="row">Personal habits</th>
-                  {answers.map((answer, index) => (
-                    <td key={index}>{answerLabel(key, answer?.own_answer)}</td>
-                  ))}
-                </tr>
-                <tr>
-                  <th scope="row">Roommate preference</th>
-                  {answers.map((answer, index) => (
-                    <td key={index}>
-                      {answerLabel(key, answer?.roommate_answer, true)}
-                      {answer?.roommate_answer &&
-                        answer.roommate_answer !== "no_preference" && (
-                          <span
-                            className={`preference-badge${answer.is_requirement ? " essential" : ""}`}
-                          >
-                            {answer.is_requirement ? "Must-have" : "Flexible"}
-                          </span>
-                        )}
-                    </td>
-                  ))}
-                </tr>
-              </tbody>
-            );
-          })}
-        </table>
-      ) : (
-        <p className="comparison-empty">
-          Neither profile lists a must-have lifestyle preference.
-        </p>
-      )}
+            <tr>
+              <th scope="row">
+                {field.section === "housing" ? "Housing plans" : "Lifestyle"}
+              </th>
+              <td>
+                {field.section === "housing"
+                  ? housingAnswer(field.field, preferredHousing)
+                  : comparisonAnswer(field.field, field.preference, true)}
+              </td>
+              <td>
+                {field.section === "housing"
+                  ? housingAnswer(field.field, personalHousing)
+                  : comparisonAnswer(field.field, field.personal_answer)}
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Assessment</th>
+              <td colSpan={2}>
+                <span className={`preference-badge assessment-${field.status}`}>
+                  {assessmentLabel(field)}
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        ))}
+      </table>
     </section>
   );
 }
 
-/** Show a single seeded roommate and keep the viewer's discovery filters on return. */
+/** Show a current eligible recommendation and retain discovery filters on return. */
 export function RoommateProfile() {
   const { roommateId = "" } = useParams();
   const location = useLocation();
   const api = useApi();
   const auth = useAuth();
   const navigate = useNavigate();
-  const [ownAnswers, setOwnAnswers] = useState<Answer[]>([]);
-  const [roommate, setRoommate] = useState<Roommate | null>(null);
+  const [viewerHousing, setViewerHousing] = useState<Housing | null>(null);
+  const [recommendation, setRecommendation] = useState<Recommendation | null>(
+    null,
+  );
+  const roommate = recommendation?.roommate;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
@@ -155,11 +149,20 @@ export function RoommateProfile() {
     setLoading(true);
     setError("");
     setNotFound(false);
-    Promise.all([api.roommate(roommateId), api.lifestyle()])
+    Promise.all([api.recommendations(), api.housing()])
       .then(([data, own]) => {
         if (active) {
-          setRoommate(data.roommate);
-          setOwnAnswers(own.answers);
+          const current = data.recommendations.find(
+            (item) => String(item.roommate.id) === roommateId,
+          );
+          setRecommendation(current || null);
+          setViewerHousing(own.housing);
+          if (!current) {
+            setNotFound(true);
+            setError(
+              "This roommate is no longer in your eligible recommendations. Review your preferences or return to your current matches.",
+            );
+          }
         }
       })
       .catch((error) => {
@@ -200,7 +203,7 @@ export function RoommateProfile() {
           <div className="discovery-empty">
             <h1>
               {notFound
-                ? "This profile isn’t available"
+                ? "This recommendation isn’t available"
                 : "We couldn’t load this profile"}
             </h1>
             <p role="alert">{error}</p>
@@ -217,7 +220,8 @@ export function RoommateProfile() {
             </Link>
           </div>
         ) : (
-          roommate && (
+          roommate &&
+          recommendation && (
             <div className="profile-detail-grid">
               <aside
                 className="profile-introduction"
@@ -269,9 +273,13 @@ export function RoommateProfile() {
                   <div>
                     <p className="discovery-eyebrow">ROOMMATE PROFILE</p>
                     <h2>Get to know {firstName}</h2>
+                    <p className="compatibility-score">
+                      {Math.round(recommendation.mutual_score)}% compatible
+                    </p>
                     <p>
-                      A closer look at their idea of home. Compatibility hasn’t
-                      been calculated yet.
+                      Compatibility combines how well each of you meets the
+                      other’s preferences. All must-haves passed in both
+                      directions.
                     </p>
                   </div>
                   <div className="profile-emblem" aria-hidden="true">
@@ -359,14 +367,17 @@ export function RoommateProfile() {
                     Their work-from-home schedule hasn’t been added.
                   </ProfileFact>
                 </section>
-                {[true, false].map((hard) => (
-                  <AnswerComparison
-                    key={String(hard)}
-                    ownAnswers={ownAnswers}
-                    roommate={roommate}
-                    hard={hard}
-                  />
-                ))}
+                <AnswerComparison
+                  direction={recommendation.viewer_to_candidate}
+                  viewerHousing={viewerHousing}
+                  roommate={roommate}
+                />
+                <AnswerComparison
+                  direction={recommendation.candidate_to_viewer}
+                  viewerHousing={viewerHousing}
+                  roommate={roommate}
+                  reverse
+                />
                 <p className="profile-demo-note">
                   This is a fictional demo roommate with a placeholder portrait.
                 </p>

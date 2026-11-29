@@ -1,5 +1,5 @@
 import { answerLabel, initialChoices, type Question } from "./setup/options.ts";
-import type { Roommate } from "../api/client.ts";
+import type { Recommendation, Roommate } from "../api/client.ts";
 
 export const neighborhoods = [
   "Williamsburg",
@@ -80,7 +80,7 @@ export function moveInLabel(value: string | null | undefined) {
         day: "numeric",
         year: "numeric",
       })
-    : "Flexible move-in";
+    : "Not provided";
 }
 
 /** Format the roommate's monthly share of rent. */
@@ -92,17 +92,17 @@ export function budgetLabel(roommate: Roommate) {
 }
 
 /** Read only supported filter values from shareable discovery URLs. */
-export function readFilters(params: URLSearchParams) {
+export function readFilters(params: URLSearchParams, areas = neighborhoods) {
   const amount = Number(params.get("budget"));
   const date = params.get("date") || "";
   const sort = params.get("sort") || "default";
+  const score = Number(params.get("score"));
   return {
     areas: [
-      ...new Set(
-        params.getAll("area").filter((area) => neighborhoods.includes(area)),
-      ),
+      ...new Set(params.getAll("area").filter((area) => areas.includes(area))),
     ],
     budget: amount >= 1000 && amount <= 2500 ? amount : 2500,
+    score: Number.isFinite(score) && score >= 0 && score <= 100 ? score : 0,
     date: ["2027-01-15", "2027-02-01", "2027-02-15"].includes(date) ? date : "",
     lifestyle: [
       ...new Set(
@@ -121,8 +121,9 @@ export function readFilters(params: URLSearchParams) {
 export function filterRoommates(
   roommates: Roommate[],
   params: URLSearchParams,
+  areas = neighborhoods,
 ) {
-  const filters = readFilters(params);
+  const filters = readFilters(params, areas);
   const results = roommates.filter((roommate) => {
     const housing = roommate.housing;
     const answers = roommate.lifestyle;
@@ -171,4 +172,34 @@ export function filterRoommates(
       ),
     );
   return results;
+}
+
+/** Offer locations present in the eligible source list, independent of active filters. */
+export function recommendationAreas(recommendations: Recommendation[]) {
+  return [
+    ...new Set(
+      recommendations.flatMap(({ roommate }) =>
+        roommate.housing?.neighborhood ? [roommate.housing.neighborhood] : [],
+      ),
+    ),
+  ].sort((a, b) => a.localeCompare(b));
+}
+
+/** Narrow eligible results without recalculating scores or mutating backend order. */
+export function filterRecommendations(
+  recommendations: Recommendation[],
+  params: URLSearchParams,
+) {
+  const areas = recommendationAreas(recommendations);
+  const filters = readFilters(params, areas);
+  // Compare the original numeric score, not the rounded percentage on a card.
+  const eligible = recommendations.filter(
+    (item) => item.mutual_score >= filters.score,
+  );
+  const byId = new Map(eligible.map((item) => [item.roommate.id, item]));
+  return filterRoommates(
+    eligible.map((item) => item.roommate),
+    params,
+    areas,
+  ).map((roommate) => byId.get(roommate.id)!);
 }

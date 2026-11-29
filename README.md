@@ -60,7 +60,8 @@ python -m flask --app app:create_app seed-roommates
 
 Seeding adds Maya, Jordan, Priya, and Elena with sample housing and lifestyle
 answers. It is safe to repeat: existing demo profiles and edits are preserved.
-Demo profiles cannot log in. Register your own account to browse them.
+Demo profiles cannot log in. Register your own account and save your preferences
+to receive eligible demo recommendations.
 
 ## Local setup alternative
 
@@ -158,12 +159,19 @@ npm test
 npm run build
 ```
 
-`npm test` runs the existing client, filtering, and lifestyle tests. The build
-checks TypeScript and generates the frontend assets.
+`npm test` runs client, filtering, lifestyle, and compatibility tests, including
+rendered recommendation cards, both empty states, and directional breakdowns.
+The component tests use the existing Vite transform and React server renderer.
+The build checks TypeScript and generates the frontend assets.
 
 For a manual check, register a disposable account, save and reload profile answers,
-complete setup, browse and filter demo profiles, then sign out and sign in again.
-Check the forms and profile comparisons at desktop and mobile widths.
+complete setup, browse recommendations, then sign out and sign in again. Check
+that the cards follow the API's score order, combine location/budget/date/lifestyle
+and minimum-score filters, and reset to the full eligible list. Open a card and
+check both directional comparisons, including missing answers and no preference.
+Check the forms and profile comparisons at desktop and mobile widths. Test both
+empty states: no eligible recommendations offers preference editing; filters that
+hide eligible recommendations offer a reset.
 
 ## Roommate recommendations
 
@@ -171,7 +179,22 @@ Check the forms and profile comparisons at desktop and mobile widths.
 `{"recommendations": [...]}` with `Cache-Control: no-store`. No user ID parameter
 is accepted. Unauthenticated requests return the usual JSON error with HTTP 401.
 An empty list means no visible pair has both verified requirements and two
-assessable directional averages. The frontend has not been switched to this endpoint.
+assessable directional averages.
+
+The `/app` screen uses this endpoint as its source list. Neighborhood, monthly
+budget, move-in date, lifestyle, and minimum compatibility filters operate together
+on the complete response (the endpoint is not paginated). Neighborhood options
+come from the eligible source list. Minimum compatibility compares the original
+0–100 score before display rounding. Best compatibility preserves backend order;
+name, budget, and move-in sorting are optional. Reset clears filters and sorting
+without adding excluded candidates.
+
+`/app/roommates/:id` reloads recommendations and the viewer's housing preferences.
+It displays only a currently eligible recommendation, using its mutual score and
+the backend's field results in two clearly labeled directional breakdowns. An old
+link to an excluded candidate shows an unavailable message. Discovery URL filters
+are retained on profile links and the back link. Authentication, loading, and retry
+behavior use the existing API client and page patterns.
 
 Each recommendation contains:
 

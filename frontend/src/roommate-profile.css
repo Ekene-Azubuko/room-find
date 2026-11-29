@@ -370,6 +370,23 @@
   background: var(--mint);
   color: var(--green);
 }
+.preference-badge.assessment-passed {
+  background: var(--mint);
+  color: var(--green);
+}
+.preference-badge.assessment-no_preference {
+  background: #eef1f5;
+  color: #505e6c;
+}
+.preference-badge.assessment-missing {
+  background: #fff4df;
+  color: #795b1a;
+}
+.profile-overview .compatibility-score {
+  font-size: 24px;
+  color: var(--green);
+  margin: 12px 0;
+}
 .comparison-empty {
   color: var(--muted);
   font-size: 12px;

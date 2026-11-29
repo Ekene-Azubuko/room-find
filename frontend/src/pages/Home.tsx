@@ -2,45 +2,47 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useApi } from "../api/ApiContext";
 import { useAuth } from "../api/AuthContext";
-import { ApiError, type Roommate } from "../api/client";
+import { ApiError, type Recommendation } from "../api/client";
 import { DiscoverHeader } from "../components/DiscoverHeader";
 import { Icon } from "../components/Icon";
 import {
   budgetLabel,
-  filterRoommates,
+  filterRecommendations,
   lifestyleFilters,
   lifestyleLabel,
   moveInLabel,
-  neighborhoods,
+  recommendationAreas,
   readFilters,
 } from "./discovery";
 
-/** Browse all four database-backed demo roommates with optional local filters. */
+/** Browse eligible recommendations with optional filters over the fetched source list. */
 export function Home() {
   const api = useApi();
   const auth = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [roommates, setRoommates] = useState<Roommate[]>([]);
+  const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const filters = readFilters(params);
+  const areas = recommendationAreas(recommendations);
+  const filters = readFilters(params, areas);
   const count =
     filters.areas.length +
     filters.lifestyle.length +
     Number(filters.budget < 2500) +
-    Number(Boolean(filters.date));
-  const results = filterRoommates(roommates, params);
+    Number(Boolean(filters.date)) +
+    Number(filters.score > 0);
+  const results = filterRecommendations(recommendations, params);
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError("");
     api
-      .roommates()
+      .recommendations()
       .then((data) => {
-        if (active) setRoommates(data.roommates);
+        if (active) setRecommendations(data.recommendations);
       })
       .catch((error) => {
         if (!active) return;
@@ -51,7 +53,7 @@ export function Home() {
           setError(
             error instanceof Error
               ? error.message
-              : "Unable to load roommates.",
+              : "Unable to load recommendations.",
           );
       })
       .finally(() => {
@@ -79,6 +81,15 @@ export function Home() {
     setParams(next, { replace: true });
   }
   const chips = [
+    ...(filters.score > 0
+      ? [
+          {
+            key: "score",
+            value: "",
+            label: `At least ${filters.score}% compatible`,
+          },
+        ]
+      : []),
     ...filters.areas.map((area) => ({ key: "area", value: area, label: area })),
     ...filters.lifestyle.map((value) => ({
       key: "lifestyle",
@@ -123,8 +134,33 @@ export function Home() {
             </button>
           </div>
           <fieldset>
+            <legend>Minimum compatibility</legend>
+            <label className="budget-caption" htmlFor="compatibility-min">
+              {filters.score > 0 ? `At least ${filters.score}%` : "Any score"}
+            </label>
+            <input
+              id="compatibility-min"
+              aria-label="Minimum compatibility"
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              value={filters.score}
+              onChange={(event) =>
+                setFilter(
+                  "score",
+                  event.target.value === "0" ? "" : event.target.value,
+                )
+              }
+            />
+            <div className="budget-endpoints">
+              <span>Any</span>
+              <span>100%</span>
+            </div>
+          </fieldset>
+          <fieldset>
             <legend>Location</legend>
-            {neighborhoods.map((area) => (
+            {areas.map((area) => (
               <label className="filter-check" key={area}>
                 <input
                   type="checkbox"
@@ -201,8 +237,8 @@ export function Home() {
             <div>
               <h1>Roommates you may click with</h1>
               <p>
-                Meet our four demo roommates. Explore their profiles and find
-                your kind of home.
+                Explore roommates who meet your mutual requirements, ranked by
+                compatibility with your saved preferences.
               </p>
             </div>
             <label className="sort-label">
@@ -212,7 +248,7 @@ export function Home() {
                 value={filters.sort}
                 onChange={(event) => setFilter("sort", event.target.value)}
               >
-                <option value="default">All roommates</option>
+                <option value="default">Best compatibility</option>
                 <option value="name">Name</option>
                 <option value="budget">Lowest budget</option>
                 <option value="move">Earliest move-in</option>
@@ -220,8 +256,9 @@ export function Home() {
             </label>
           </div>
           <p className="discovery-note">
-            Compatibility scores aren’t available yet. Everyone is shown until
-            you apply filters.
+            Filters narrow your eligible recommendations. Scores include both
+            people’s preferences; profiles are currently limited to demo
+            roommates.
           </p>
           <div className="filter-chips">
             {chips.map((chip) => (
@@ -254,103 +291,119 @@ export function Home() {
               </button>
             </div>
           ) : (
-            <>
-              <p className="result-count" role="status">
-                Showing {results.length} of {roommates.length} roommates
-              </p>
-              {!results.length && (
-                <div className="discovery-empty">
-                  <Icon name="search" />
-                  <h2>
-                    {roommates.length
-                      ? "A little more room to explore"
-                      : "No roommates to show yet"}
-                  </h2>
-                  <p>
-                    {roommates.length
-                      ? "Try widening your filters to meet more people."
-                      : "Demo profiles haven’t been added yet. Check back soon."}
-                  </p>
-                  {count > 0 && (
-                    <button
-                      className="button primary"
-                      onClick={() => setParams({})}
-                    >
-                      Clear filters
-                    </button>
-                  )}
-                </div>
-              )}
-              <div className="roommate-grid">
-                {results.map((roommate) => (
-                  <article className="discovery-card" key={roommate.id}>
-                    <Link
-                      className="roommate-photo"
-                      to={`/app/roommates/${roommate.id}${params.size ? `?${params}` : ""}`}
-                      aria-label={`View ${roommate.full_name}'s profile`}
-                    >
-                      <img
-                        src={roommate.photo_url}
-                        alt={`Placeholder portrait for ${roommate.full_name}`}
-                      />
-                      <span className="demo-badge">Demo profile</span>
-                    </Link>
-                    <div className="roommate-body">
-                      <h2>
-                        <Link
-                          to={`/app/roommates/${roommate.id}${params.size ? `?${params}` : ""}`}
-                        >
-                          {roommate.full_name}, {roommate.age}
-                        </Link>
-                      </h2>
-                      <p className="roommate-occupation">
-                        {roommate.occupation}
-                      </p>
-                      <div className="roommate-facts">
-                        <span>
-                          <Icon name="pin" />
-                          {roommate.housing?.city} ·{" "}
-                          {roommate.housing?.neighborhood}
-                        </span>
-                        <span>
-                          <Icon name="money" />
-                          {budgetLabel(roommate)} / mo
-                        </span>
-                      </div>
-                      <p className="roommate-routine">
-                        {["sleep_schedule", "cleanliness", "roommate_dynamic"]
-                          .map((key) =>
-                            lifestyleLabel(key, roommate.lifestyle[key]),
-                          )
-                          .join(" · ")}
-                      </p>
-                      <div className="roommate-tags">
-                        <span>
-                          {lifestyleLabel(
-                            "smoking",
-                            roommate.lifestyle.smoking,
-                          )}
-                        </span>
-                        <span>
-                          {lifestyleLabel("pets", roommate.lifestyle.pets)}
-                        </span>
-                        <span>
-                          Move-in {moveInLabel(roommate.housing?.move_in_date)}
-                        </span>
-                      </div>
-                      <Link
-                        className="button profile-link"
-                        to={`/app/roommates/${roommate.id}${params.size ? `?${params}` : ""}`}
-                      >
-                        View profile <Icon name="arrow" />
-                      </Link>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </>
+            <RecommendationResults
+              recommendations={recommendations}
+              results={results}
+              search={params.toString()}
+              resetFilters={() => setParams({})}
+            />
           )}
         </main>
+      </div>
+    </>
+  );
+}
+
+/** Render eligible cards or the distinct actions for backend and filter empty states. */
+export function RecommendationResults({
+  recommendations,
+  results,
+  search,
+  resetFilters,
+}: {
+  recommendations: Recommendation[];
+  results: Recommendation[];
+  search: string;
+  resetFilters: () => void;
+}) {
+  return (
+    <>
+      <p className="result-count" role="status">
+        Showing {results.length} of {recommendations.length} recommendations
+      </p>
+      {!results.length && (
+        <div className="discovery-empty">
+          <Icon name="search" />
+          <h2>
+            {recommendations.length
+              ? "No recommendations match these filters"
+              : "No matches currently meet the requirements"}
+          </h2>
+          <p>
+            {recommendations.length
+              ? "Clear your filters to see all eligible recommendations."
+              : "Review your preferences. Making a must-have flexible can broaden your results; missing answers may also prevent a match."}
+          </p>
+          {recommendations.length > 0 ? (
+            <button className="button primary" onClick={() => resetFilters()}>
+              Clear filters
+            </button>
+          ) : (
+            <Link className="button primary" to="/setup">
+              Edit preferences
+            </Link>
+          )}
+        </div>
+      )}
+      <div className="roommate-grid">
+        {results.map(({ roommate, mutual_score }) => (
+          <article className="discovery-card" key={roommate.id}>
+            <Link
+              className="roommate-photo"
+              to={`/app/roommates/${roommate.id}${search ? `?${search}` : ""}`}
+              aria-label={`View ${roommate.full_name}'s profile`}
+            >
+              <img
+                src={roommate.photo_url}
+                alt={`Placeholder portrait for ${roommate.full_name}`}
+              />
+              <span className="demo-badge">Demo profile</span>
+            </Link>
+            <div className="roommate-body">
+              <p className="compatibility-score">
+                {Math.round(mutual_score)}% compatible
+              </p>
+              <h2>
+                <Link
+                  to={`/app/roommates/${roommate.id}${search ? `?${search}` : ""}`}
+                >
+                  {roommate.full_name}, {roommate.age}
+                </Link>
+              </h2>
+              <p className="roommate-occupation">{roommate.occupation}</p>
+              <div className="roommate-facts">
+                <span>
+                  <Icon name="pin" />
+                  {roommate.housing?.city} · {roommate.housing?.neighborhood}
+                </span>
+                <span>
+                  <Icon name="money" />
+                  {budgetLabel(roommate)} / mo
+                </span>
+              </div>
+              <p className="roommate-routine">
+                {["sleep_schedule", "cleanliness", "roommate_dynamic"]
+                  .map((key) => lifestyleLabel(key, roommate.lifestyle[key]))
+                  .join(" · ")}
+              </p>
+              <div className="roommate-tags">
+                <span>
+                  {lifestyleLabel("smoking", roommate.lifestyle.smoking)}
+                </span>
+                <span>{lifestyleLabel("pets", roommate.lifestyle.pets)}</span>
+                <span>
+                  Move-in {moveInLabel(roommate.housing?.move_in_date)}
+                </span>
+              </div>
+              <Link
+                className="button profile-link"
+                to={`/app/roommates/${roommate.id}${search ? `?${search}` : ""}`}
+              >
+                View profile <Icon name="arrow" />
+              </Link>
+            </div>
+          </article>
+        ))}
       </div>
     </>
   );

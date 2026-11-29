@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filterRoommates, readFilters } from "../src/pages/discovery.ts";
-import type { Roommate } from "../src/api/client.ts";
+import {
+  filterRecommendations,
+  filterRoommates,
+  readFilters,
+  recommendationAreas,
+} from "../src/pages/discovery.ts";
+import type { Recommendation, Roommate } from "../src/api/client.ts";
 
 const roommates: Roommate[] = [
   {
@@ -128,4 +133,90 @@ test("invalid URL values cannot silently hide all results or duplicate active ch
   );
   const filters = readFilters(new URLSearchParams("area=Astoria&area=Astoria"));
   assert.deepEqual(filters.areas, ["Astoria"]);
+});
+
+const direction = {
+  score: 1,
+  requirements_passed: true,
+  assessed_flexible_count: 1,
+  fields: [],
+};
+// Only three candidates are returned: filtering must never restore the omitted fourth.
+const recommendations: Recommendation[] = [
+  {
+    roommate: roommates[2],
+    mutual_score: 90,
+    viewer_to_candidate: direction,
+    candidate_to_viewer: direction,
+  },
+  {
+    roommate: roommates[0],
+    mutual_score: 79.6,
+    viewer_to_candidate: direction,
+    candidate_to_viewer: direction,
+  },
+  {
+    roommate: roommates[1],
+    mutual_score: 0,
+    viewer_to_candidate: direction,
+    candidate_to_viewer: direction,
+  },
+];
+
+/** Read recommendation IDs without changing the fetched source array. */
+function recommendedIds(query = "") {
+  return filterRecommendations(recommendations, new URLSearchParams(query)).map(
+    (item) => item.roommate.id,
+  );
+}
+
+test("recommendation filters preserve backend order, include zero, and reset only to eligible candidates", () => {
+  assert.deepEqual(recommendedIds(), [3, 1, 2]);
+  assert.deepEqual(recommendedIds("lifestyle=quiet"), [1, 2]);
+  assert.deepEqual(recommendedIds("sort=name"), [2, 1, 3]);
+  assert.deepEqual(recommendedIds(), [3, 1, 2]);
+  assert.deepEqual(
+    recommendations.map((item) => item.roommate.id),
+    [3, 1, 2],
+  );
+  assert.deepEqual(filterRecommendations([], new URLSearchParams()), []);
+});
+
+test("minimum score uses unrounded values and combines with all existing filters", () => {
+  assert.deepEqual(recommendedIds("score=80"), [3]);
+  assert.deepEqual(recommendedIds("score=79.6"), [3, 1]);
+  assert.deepEqual(recommendedIds("score=100"), []);
+  assert.deepEqual(recommendedIds("score=bad"), [3, 1, 2]);
+  assert.deepEqual(recommendedIds("score=101"), [3, 1, 2]);
+  assert.deepEqual(recommendedIds("score=-1"), [3, 1, 2]);
+  assert.deepEqual(
+    recommendedIds(
+      "score=79&area=Williamsburg&budget=1600&date=2027-01-15&lifestyle=early&lifestyle=non_smoker",
+    ),
+    [1],
+  );
+  assert.deepEqual(recommendedIds("score=80&area=Williamsburg"), []);
+});
+
+test("location options come from the complete eligible list, including newly stored neighborhoods", () => {
+  const custom = [
+    {
+      ...recommendations[0],
+      roommate: {
+        ...roommates[2],
+        housing: { ...roommates[2].housing!, neighborhood: "Park Slope" },
+      },
+    },
+  ];
+  assert.deepEqual(recommendationAreas(custom), ["Park Slope"]);
+  assert.equal(
+    filterRecommendations(custom, new URLSearchParams("area=Park+Slope"))
+      .length,
+    1,
+  );
+  assert.deepEqual(recommendationAreas(recommendations), [
+    "Bushwick",
+    "Greenpoint",
+    "Williamsburg",
+  ]);
 });
