@@ -295,7 +295,18 @@ backend questionnaire's order, including unknown and skipped topics.
   answers remain unknown, separate from `no_preference`. Archived `legacy_answers`
   and personal profile details are not scored. Onboarding completion itself is not
   an additional gate: the actual saved comparisons determine eligibility.
-- No prototype notebook was present. No schema migration or new dependency is needed.
+- Scoring uses NumPy preference (`P`) and one-hot actual-answer (`A`) matrices,
+  with explicit user-ID rows and questionnaire field column groups. Housing columns
+  retain distinct normalized neighborhoods, exact Decimal budget ranges, dates,
+  and lease lengths in the comparison pool. Required and unspecified preference
+  groups are masked out of flexible scoring. Two vector products compute only
+  viewer-to-candidate and candidate-to-viewer sums; field masks supply each
+  direction's assessed-field denominator. Explanations use the same encoded fits.
+- No schema migration is needed. Install the updated `backend/requirements.txt`
+  in an existing virtual environment, or rebuild the backend Docker image, to add
+  NumPy. Frozen pre-migration results in `backend/tests/fixtures/matching_baseline.json`
+  cover eight seeded scenarios, with numeric tolerance of `1e-12` and exact
+  eligibility and ranking checks in `test_matrix_baseline.py`.
 
 ## DB schema
 

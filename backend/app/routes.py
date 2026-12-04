@@ -7,7 +7,7 @@ from .auth.security import login_required
 from .demo import DEMO_KEYS
 from .extensions import db
 from .models import User
-from .matching import match, normalize_location
+from .matching import match_candidates
 from .preferences.validation import WRITABLE_FIELDS
 from .preferences.routes import serialize_lifestyle
 
@@ -73,18 +73,10 @@ def recommendations():
     users = db.session.execute(db.select(User).where(
         (User.id == g.user.id) | User.demo_key.in_(DEMO_KEYS)).options(
             selectinload(User.housing_preference), selectinload(User.lifestyle_preferences))).scalars().all()
-    viewer = matching_answers(next(user for user in users if user.id == g.user.id))
-    city = normalize_location(viewer["housing"].get("city"))
-    results = []
-    for user in users:
-        if user.id == g.user.id:
-            continue
-        candidate = matching_answers(user)
-        if not city or normalize_location(candidate["housing"].get("city")) != city:
-            continue
-        result = match(viewer, candidate)
-        if result is not None:
-            results.append({"roommate": serialize_roommate(user), **result})
+    profiles = {user.id: matching_answers(user) for user in users}
+    matches = match_candidates(g.user.id, profiles)
+    results = [{"roommate": serialize_roommate(user), **matches[user.id]}
+               for user in users if user.id in matches]
     results.sort(key=lambda result: (-result["mutual_score"], result["roommate"]["id"]))
     response = jsonify({"recommendations": results})
     response.headers["Cache-Control"] = "no-store"
