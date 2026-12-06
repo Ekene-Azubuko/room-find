@@ -37,3 +37,6 @@ node_modules/
 frontend/dist/
 frontend/test-results/
 frontend/playwright-report/
+
+# Local simulated-user evaluation artifacts (may contain model responses)
+/evaluation_runs/

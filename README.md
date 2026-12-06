@@ -63,6 +63,89 @@ answers. It is safe to repeat: existing demo profiles and edits are preserved.
 Demo profiles cannot log in. Register your own account and save your preferences
 to receive eligible demo recommendations.
 
+### Recommendation test fixtures
+
+To create or reset Avery, Blake, Casey, Drew, Ellis, and Frankie in the configured
+local development database, run from the repository root:
+
+```sh
+docker compose exec backend python -m flask --app app:create_app seed-recommendation-fixtures
+```
+
+For a local backend, activate `backend/.venv`, configure `DATABASE_URL` and
+`SECRET_KEY` for your development database, and run from `backend/`:
+
+```sh
+python -m flask --app app:create_app seed-recommendation-fixtures
+```
+
+This command updates exactly six explicit demo identities (`sf_avery`, `sf_blake`,
+`sf_casey`, `sf_drew`, `sf_ellis`, `sf_frankie`). Their stable email addresses are
+`avery@room-find-fixtures.invalid`, `blake@room-find-fixtures.invalid`,
+`casey@room-find-fixtures.invalid`, `drew@room-find-fixtures.invalid`,
+`ellis@room-find-fixtures.invalid`, and `frankie@room-find-fixtures.invalid`.
+It resets their profiles and questionnaire answers in one transaction, preserves
+their IDs on reruns, and refuses collisions with other accounts. It neither resets
+the database nor edits your account or the original four demo profiles. All six
+are validated as onboarding-complete, cannot log in, and have distinct illustrative
+portraits stored locally. Restart the backend once after installing this code to load the expanded
+explicit visibility list; subsequent seed reruns only change database records.
+
+All six search in **San Francisco, CA**. Their common baseline is Mission District,
+$1,400–$1,650, June 1, 2027, 12 months, with every housing flag flexible. Personal
+answers are tidy, noise `2`, early, no pets, friendly, non-smoker, daytime visitors
+`1_2`, and overnight guests `never`. Their roommate noise preference is `2`,
+flexible; other preferences are `no_preference` except Ellis's pet must-have.
+The older general `guests` topic has a null personal answer and `no_preference`
+for the roommate answer, so it does not contribute to these scores.
+
+Sign in with **your existing account** at `http://localhost:3000`, select Edit all
+preferences, and enter this viewer baseline:
+
+- City: **San Francisco, CA**; neighborhood: **Mission District**.
+- Budget: **$1,200–$1,500**; move-in: **June 1, 2027**; stay: **12 months**.
+  Keep all housing must-haves flexible.
+- Personal lifestyle answers: the common candidate baseline above.
+- Roommate noise: **2 / Quiet on weeknights**, flexible. Overnight guest ceiling:
+  **Up to 2 nights per week**, flexible. All other roommate preferences:
+  **No preference** (pets and smoking label this **Yes, comfortable either way**).
+
+Save each step and finish the review. Reset the discovery filters and select Best
+compatibility. The existing move-in filter presets end in February 2027, so leave
+that filter on **Any date** for these June fixtures. The expected baseline results
+from the actual matcher are:
+
+| Candidate | Override | Viewer → candidate | Candidate → viewer | Mutual score | Card |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Avery | None | 100% | 100% | 100.00000000 | 100% |
+| Ellis | Roommate pets `no_pets`, must-have | 100% | 100% | 100.00000000 | 100% |
+| Blake | Personal noise `4` | 91.666667% | 100% | 95.65217391 | 96% |
+| Casey | Budget $1,600–$1,800 | 91.666667% | 90% | 90.82568807 | 91% |
+| Drew | June 15, 2027; 9 months | 87.5% | 85% | 86.23188406 | 86% |
+| Frankie | Sunset; overnight guests `3_4` | 79.166667% | 80% | 79.58115183 | 80% |
+
+Restore the viewer baseline before each independent experiment:
+
+- Change only roommate noise to **4 / Sociable**: Blake becomes 100%, Avery becomes
+  95.65217391%, reversing their order.
+- Change only personal noise to **4 / Sociable**: both candidates' reverse fit
+  falls from 100% to 90%; the viewer-to-candidate fit remains unchanged.
+- Casey's $100 budget gap scores 0.50. Mark **Monthly budget** Must-have: only Casey
+  is excluded. The schema has separate flags, so this does not make move-in,
+  neighborhood, or length of stay required.
+- Change personal pets to **Yes, I have pets**, retaining no roommate pet preference:
+  only Ellis is excluded by the reverse-direction requirement.
+- Drew's move-in comparison is 0.50 and length-of-stay comparison is 0.75.
+- Frankie's overnight comparison is 0.75 (one excess frequency band). Mark the
+  same overnight ceiling Must-have: only Frankie is excluded.
+
+These cases are covered by `backend/tests/test_recommendation_fixtures.py` using
+the authenticated API and a temporary viewer in the isolated test database.
+Scores average six flexible fields in the viewer direction and five in reverse.
+Passed must-haves do not add weight; changing a flexible field to a passed must-have
+can therefore also change surviving candidates' averages. Display rounding accounts
+for the difference between the mutual score and card columns above.
+
 ## Local setup alternative
 
 Use Python 3.12, Node.js 22.12+, and PostgreSQL 17. You can run only PostgreSQL
@@ -264,7 +347,8 @@ backend questionnaire's order, including unknown and skipped topics.
   `(user_id, question_key)`. `login_required` resolves `session["user_id"]` to
   `g.user`. The route loads the viewer and visible candidates with `selectinload`
   for both relationships, then maps them once to plain inputs for the pure matcher.
-- Visibility remains restricted to the four recognized demo identities, matching
+- Visibility remains restricted to the original four demo identities and the six
+  explicitly listed recommendation fixtures, matching
   existing discovery and detail routes. Other real accounts remain private. Only
   other users with a nonempty matching search city are candidates. City and
   neighborhood comparison uses Unicode case folding and collapsed whitespace.
@@ -355,3 +439,78 @@ room-find/
 ├── docs/                        # API reference and diagrams
 └── .github/workflows/backend.yml # Backend CI
 ```
+
+## Blind simulated-viewer evaluation
+
+The CLI in `scripts/evaluate_roommates.py` compares a blind simulated viewer's
+choices with the actual `app.matching.match_candidates` service used by
+`GET /api/recommendations`. It reads the original viewer and six candidates from
+`backend/tests/fixtures/matching_baseline.json`; it does not access your account,
+start Flask, or write to any database. An isolated authenticated-endpoint test
+checks all five scenarios and verifies that these fixture answers still match
+the seed definitions.
+
+From the repository root, use the existing backend environment:
+
+```sh
+source backend/.venv/bin/activate
+python -m pip install -r scripts/requirements-evaluation.txt
+python scripts/evaluate_roommates.py --dry-run
+```
+
+The default dry run prepares all five scenarios and three repeats (15 payloads),
+with real app scores and **no model calls**. Each invocation creates a new folder
+under `evaluation_runs/` and prints its `report.md` path. These local artifacts
+are ignored by Git. The report is plain Markdown suitable for Notion; raw JSON
+artifacts preserve all effective answers, directional scores, unrounded mutual
+scores, exclusions, shuffled IDs, request payloads, and response attempts.
+
+No model provider is configured by the application. For live evaluations,
+export `OPENAI_API_KEY` securely in your shell and select an OpenAI model that
+supports JSON-schema structured output. `backend/.env.example` documents the
+variables; it is a reference file and is not automatically loaded. You may use
+`OPENAI_MODEL` instead of `--model`.
+
+```sh
+python scripts/evaluate_roommates.py --scenario baseline --repeats 1 --model MODEL_NAME
+python scripts/evaluate_roommates.py --scenario all --repeats 3 --seed 42 --model MODEL_NAME
+python scripts/evaluate_roommates.py --resume evaluation_runs/YOUR_RUN_DIRECTORY
+```
+
+Replace `MODEL_NAME` with your available model ID. A full live run makes 15
+initial stateless requests and at most one extra request per invalid response.
+SDK automatic retries are disabled; transport errors are recorded as failed
+trials. `--max-completion-tokens` defaults to 4096. Raw responses are saved before
+parsing, so `--resume` reuses completed answers, including responses saved just
+before an interruption. Completed failures are also retained rather than
+silently rerun. Resume requires unchanged source hashes and run configuration;
+start a new evaluation to change either. Dry-run directories remain dry runs.
+
+Scenario overrides live in `SCENARIOS` in `scripts/evaluation_core.py`. Add a new
+entry using the same dotted questionnaire-field paths. Every scenario starts
+from a fresh baseline copy; candidates remain fixed. The `competing_flexible_preferences`
+scenario reports the observed Blake-versus-Drew outcome without supplying a
+preferred winner to the model.
+
+Ties use an absolute tolerance of `1e-9` on unrounded 0–100 app scores. The report
+counts matching and reversed strict pair orders, agent-only ties, app-only ties,
+and shared ties separately. Agreement divides matching orders only by pairs
+both sides strictly order, with N/A for an empty denominator. Excluded and
+unconfirmed are distinct. Failures and synthetic test responses never enter the
+live report's metrics. This is simulated feedback, not a human-user study.
+
+Run the evaluation checks with the dedicated test database (never the development
+database):
+
+```sh
+python -m pip install -r backend/requirements-dev.txt
+docker compose -p room-find-tests -f compose.test.yaml up -d --wait
+TEST_DATABASE_URL='postgresql+psycopg://room_find_test:test-only-password@127.0.0.1:55439/room_find_test' \
+  python -m pytest backend/tests/test_roommate_evaluation.py -q
+```
+
+The unit tests use explicitly synthetic responses, including a mock HTTP
+transport through the real SDK; they do not make paid calls. The integration
+checks use the normal authenticated test client and the project's guarded,
+disposable PostgreSQL database. Without the optional evaluation dependencies,
+the SDK transport test is skipped.

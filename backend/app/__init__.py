@@ -43,6 +43,7 @@ def create_app(test_config=None):
     from .errors import json_http_error
     from .routes import discovery
     from .demo import seed_roommates
+    from .recommendation_fixtures import seed_recommendation_fixtures
 
     app.register_blueprint(health, url_prefix="/api")
     app.register_blueprint(auth, url_prefix="/api/auth")
@@ -51,6 +52,7 @@ def create_app(test_config=None):
     app.register_blueprint(onboarding, url_prefix="/api/onboarding")
     app.register_blueprint(discovery, url_prefix="/api")
     app.cli.add_command(seed_roommates)
+    app.cli.add_command(seed_recommendation_fixtures)
     from .auth.security import protect_csrf
     app.before_request(protect_csrf)
     app.register_error_handler(HTTPException, json_http_error)

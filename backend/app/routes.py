@@ -5,6 +5,7 @@ from werkzeug.exceptions import NotFound
 
 from .auth.security import login_required
 from .demo import DEMO_KEYS
+from .recommendation_fixtures import FIXTURE_KEYS
 from .extensions import db
 from .models import User
 from .matching import match_candidates
@@ -12,6 +13,7 @@ from .preferences.validation import WRITABLE_FIELDS
 from .preferences.routes import serialize_lifestyle
 
 discovery = Blueprint("discovery", __name__)
+VISIBLE_DEMO_KEYS = DEMO_KEYS + FIXTURE_KEYS
 
 
 def serialize_roommate(user):
@@ -19,7 +21,7 @@ def serialize_roommate(user):
     housing = user.housing_preference
     return {"id": user.id, "full_name": user.full_name, "age": user.age,
             "occupation": user.occupation, "bio": user.bio, "life_stage": user.life_stage,
-            "photo_url": f"/images/{user.demo_key}.jpg", "is_demo": True,
+            "photo_url": f"/images/{user.demo_key}.jpg" if user.demo_key in VISIBLE_DEMO_KEYS else "/images/avatar.jpg", "is_demo": True,
             "housing": {"city": housing.city, "neighborhood": housing.neighborhood,
                         "budget_min": str(housing.budget_min) if housing.budget_min is not None else None, "budget_max": str(housing.budget_max) if housing.budget_max is not None else None,
                         "move_in_date": housing.move_in_date.isoformat() if housing.move_in_date else None, "lease_months": housing.lease_months} if housing else None,
@@ -28,8 +30,8 @@ def serialize_roommate(user):
 
 
 def roommate_query():
-    """Load only the four seed identities and their related profile data."""
-    return db.select(User).where(User.demo_key.in_(DEMO_KEYS)).options(
+    """Load only explicitly listed demo identities and their related profile data."""
+    return db.select(User).where(User.demo_key.in_(VISIBLE_DEMO_KEYS)).options(
         selectinload(User.housing_preference), selectinload(User.lifestyle_preferences))
 
 
@@ -71,7 +73,7 @@ def recommendations():
     """Rank visible same-city candidates against the signed-in user's saved answers."""
     # Load the viewer and visible candidates together: no query inside the scoring loop.
     users = db.session.execute(db.select(User).where(
-        (User.id == g.user.id) | User.demo_key.in_(DEMO_KEYS)).options(
+        (User.id == g.user.id) | User.demo_key.in_(VISIBLE_DEMO_KEYS)).options(
             selectinload(User.housing_preference), selectinload(User.lifestyle_preferences))).scalars().all()
     profiles = {user.id: matching_answers(user) for user in users}
     matches = match_candidates(g.user.id, profiles)
