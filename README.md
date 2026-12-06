@@ -514,3 +514,33 @@ transport through the real SDK; they do not make paid calls. The integration
 checks use the normal authenticated test client and the project's guarded,
 disposable PostgreSQL database. Without the optional evaluation dependencies,
 the SDK transport test is skipped.
+
+## Connection requests
+
+Apply migrations with `python -m flask --app app:create_app db upgrade` before
+running the updated backend. All connection endpoints use the existing signed
+session and require the usual CSRF header on writes:
+
+- `POST /api/connections` with `{"recipient_id": 123}` sends a request (201),
+  or accepts the opposite pending request (200).
+- `GET /api/connections` returns `incoming`, `outgoing`, and `accepted` lists.
+- `POST /api/connections/<id>/accept`, `/decline`, or `/withdraw` takes `{}`.
+  Only recipients can accept/decline; only senders can withdraw. Completed
+  attempts cannot be changed. Declines and withdrawals permit a new attempt.
+
+Recommendations now include `relationship`: `unconnected`, `pending` with an
+`incoming`/`outgoing` direction, or `connected`, plus the connection ID. Profile
+and photo reads also allow the other participant in an active request or
+connection; unrelated real accounts remain private. Existing discovery remains
+restricted to the explicitly seeded profiles.
+
+The `connections` table has an unordered partial unique index for pending and
+accepted pairs, a self-request check, and valid-status constraints. Consistent
+user-row locks serialize concurrent opposite requests and questionnaire updates.
+`connection_events` keeps requests, acceptances (including automatic mutual
+acceptance), declines and withdrawals. Each event references two immutable,
+reusable `profile_snapshots` containing only matching questionnaire answers,
+with exact budget amounts and dates. These are the server-current answers when
+the action is processed, not a claim about an earlier browser rendering. Old
+attempts and snapshots are retained after subsequent edits or requests. There
+is no history mutation API, and no messages are stored in this behavioral data.
