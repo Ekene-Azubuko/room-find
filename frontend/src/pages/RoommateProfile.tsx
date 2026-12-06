@@ -6,9 +6,10 @@ import {
   ApiError,
   type DirectionalFit,
   type Housing,
-  type Recommendation,
+  type RoommateDetails,
   type Roommate,
 } from "../api/client";
+import { ConnectionAction } from "../components/ConnectionAction";
 import { DiscoverHeader } from "../components/DiscoverHeader";
 import { Icon, type IconName } from "../components/Icon";
 import { budgetLabel, lifestyleLabel, moveInLabel } from "./discovery";
@@ -127,7 +128,7 @@ export function AnswerComparison({
   );
 }
 
-/** Show a current eligible recommendation and retain discovery filters on return. */
+/** Show an authorized roommate profile, including connections outside current recommendations. */
 export function RoommateProfile() {
   const { roommateId = "" } = useParams();
   const location = useLocation();
@@ -135,10 +136,13 @@ export function RoommateProfile() {
   const auth = useAuth();
   const navigate = useNavigate();
   const [viewerHousing, setViewerHousing] = useState<Housing | null>(null);
-  const [recommendation, setRecommendation] = useState<Recommendation | null>(
+  const [details, setDetails] = useState<RoommateDetails | null>(
     null,
   );
-  const roommate = recommendation?.roommate;
+  const roommate = details?.roommate;
+  const recommendation = details?.compatibility;
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
@@ -149,20 +153,12 @@ export function RoommateProfile() {
     setLoading(true);
     setError("");
     setNotFound(false);
-    Promise.all([api.recommendations(), api.housing()])
+    setActionError("");
+    Promise.all([api.roommate(roommateId), api.housing()])
       .then(([data, own]) => {
         if (active) {
-          const current = data.recommendations.find(
-            (item) => String(item.roommate.id) === roommateId,
-          );
-          setRecommendation(current || null);
+          setDetails(data);
           setViewerHousing(own.housing);
-          if (!current) {
-            setNotFound(true);
-            setError(
-              "This roommate is no longer in your eligible recommendations. Review your preferences or return to your current matches.",
-            );
-          }
         }
       })
       .catch((error) => {
@@ -186,6 +182,23 @@ export function RoommateProfile() {
       active = false;
     };
   }, [api, roommateId, attempt]);
+  /** Apply the server-confirmed relationship while retaining the current profile. */
+  async function connect() {
+    if (!details) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      const current = details.relationship;
+      const { connection } = current.status === "pending" && current.direction === "incoming" && current.connection_id
+        ? await api.changeConnection(current.connection_id, "accept") : await api.sendConnection(details.roommate.id);
+      setDetails((previous) => previous?.roommate.id === details.roommate.id ? { ...previous, relationship: connection.relationship } : previous);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        auth.setUser(null);
+        navigate("/login", { replace: true });
+      } else setActionError(error instanceof Error ? error.message : "Unable to update this connection.");
+    } finally { setBusy(false); }
+  }
   const firstName = roommate?.full_name.split(" ")[0];
   return (
     <>
@@ -221,7 +234,7 @@ export function RoommateProfile() {
           </div>
         ) : (
           roommate &&
-          recommendation && (
+          details && (
             <div className="profile-detail-grid">
               <aside
                 className="profile-introduction"
@@ -233,9 +246,9 @@ export function RoommateProfile() {
                   alt={`Placeholder portrait for ${roommate.full_name}`}
                 />
                 <div className="profile-identity">
-                  <span className="demo-badge">Demo profile</span>
+                  {roommate.is_demo && <span className="demo-badge">Demo profile</span>}
                   <h1>
-                    {roommate.full_name}, {roommate.age}
+                    {roommate.full_name}{roommate.age ? `, ${roommate.age}` : ""}
                   </h1>
                   <p>{roommate.occupation}</p>
                 </div>
@@ -256,31 +269,18 @@ export function RoommateProfile() {
                 <p className="profile-bio">
                   {roommate.bio || "A little more about them is coming soon."}
                 </p>
-                <button
-                  className="button primary interest-button"
-                  disabled
-                  aria-describedby="interest-note"
-                >
-                  <Icon name="heart" />
-                  Express interest
-                </button>
-                <p id="interest-note" className="interest-note">
-                  Connections are coming soon.
-                </p>
+                <ConnectionAction relationship={details.relationship} busy={busy} onAction={connect} />
+                {actionError && <p className="connection-feedback" role="alert">{actionError}</p>}
               </aside>
               <div className="profile-sections">
                 <section className="profile-overview profile-panel">
                   <div>
                     <p className="discovery-eyebrow">ROOMMATE PROFILE</p>
                     <h2>Get to know {firstName}</h2>
-                    <p className="compatibility-score">
-                      {Math.round(recommendation.mutual_score)}% compatible
-                    </p>
-                    <p>
-                      Compatibility combines how well each of you meets the
-                      other’s preferences. All must-haves passed in both
-                      directions.
-                    </p>
+                    {recommendation ? <>
+                      <p className="compatibility-score">{Math.round(recommendation.mutual_score)}% compatible</p>
+                      <p>Compatibility combines both people’s preferences. All must-haves passed in both directions.</p>
+                    </> : <p>A current compatibility score isn’t available. Connections are separate from your current compatibility scores.</p>}
                   </div>
                   <div className="profile-emblem" aria-hidden="true">
                     <Icon name="home" />
@@ -367,7 +367,7 @@ export function RoommateProfile() {
                     Their work-from-home schedule hasn’t been added.
                   </ProfileFact>
                 </section>
-                <AnswerComparison
+                {recommendation && <><AnswerComparison
                   direction={recommendation.viewer_to_candidate}
                   viewerHousing={viewerHousing}
                   roommate={roommate}
@@ -377,10 +377,8 @@ export function RoommateProfile() {
                   viewerHousing={viewerHousing}
                   roommate={roommate}
                   reverse
-                />
-                <p className="profile-demo-note">
-                  This is a fictional demo roommate with a placeholder portrait.
-                </p>
+                /></>}
+                {roommate.is_demo && <p className="profile-demo-note">This is a fictional demo roommate with a placeholder portrait.</p>}
               </div>
             </div>
           )

@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from "./api/AuthContext";
 import { Landing } from "./pages/Landing";
 import { AuthPage } from "./pages/AuthPage";
 import { Setup } from "./pages/Setup";
+import { Connections } from "./pages/Connections";
 import { Home } from "./pages/Home";
 import { RoommateProfile } from "./pages/RoommateProfile";
 import { Header } from "./components/Header";
@@ -16,6 +17,7 @@ import "@fontsource/inter/latin-700.css";
 import "./styles.css";
 import "./discovery.css";
 import "./roommate-profile.css";
+import "./connections.css";
 
 /** Wait for session restoration before rendering a private route. */
 function Protected({ children }: { children: ReactNode }) {
@@ -71,6 +73,7 @@ createRoot(document.getElementById("root")!).render(
               </Protected>
             }
           />
+          <Route path="/app/connections" element={<Protected><Connections /></Protected>} />
           <Route
             path="/app/roommates/:roommateId"
             element={

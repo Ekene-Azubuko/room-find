@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useApi } from "../api/ApiContext";
 import { useAuth } from "../api/AuthContext";
-import { ApiError, type Recommendation } from "../api/client";
+import { ApiError, type Recommendation, type Relationship } from "../api/client";
+import { ConnectionAction } from "../components/ConnectionAction";
 import { DiscoverHeader } from "../components/DiscoverHeader";
 import { Icon } from "../components/Icon";
 import {
@@ -25,6 +26,8 @@ export function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [actionError, setActionError] = useState("");
+  const [busy, setBusy] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const areas = recommendationAreas(recommendations);
   const filters = readFilters(params, areas);
@@ -63,6 +66,21 @@ export function Home() {
       active = false;
     };
   }, [api, attempt]);
+  /** Update one card only after the connection API confirms the transition. */
+  async function connect(id: number, current?: Relationship) {
+    setBusy(true);
+    setActionError("");
+    try {
+      const { connection } = current?.status === "pending" && current.direction === "incoming" && current.connection_id
+        ? await api.changeConnection(current.connection_id, "accept") : await api.sendConnection(id);
+      setRecommendations((rows) => rows.map((row) => row.roommate.id === id ? { ...row, relationship: connection.relationship } : row));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        auth.setUser(null);
+        navigate("/login", { replace: true });
+      } else setActionError(error instanceof Error ? error.message : "Unable to update this connection.");
+    } finally { setBusy(false); }
+  }
   /** Replace one single-value filter while retaining all other selections. */
   function setFilter(key: string, value: string) {
     const next = new URLSearchParams(params);
@@ -276,6 +294,7 @@ export function Home() {
               </button>
             ))}
           </div>
+          {actionError && <p className="connection-feedback" role="alert">{actionError} <button className="text-button" onClick={() => { setActionError(""); setAttempt((value) => value + 1); }}>Refresh requests</button></p>}
           {loading ? (
             <div className="discovery-empty" role="status">
               Finding your people…
@@ -296,6 +315,8 @@ export function Home() {
               results={results}
               search={params.toString()}
               resetFilters={() => setParams({})}
+              busy={busy}
+              onConnect={connect}
             />
           )}
         </main>
@@ -310,11 +331,15 @@ export function RecommendationResults({
   results,
   search,
   resetFilters,
+  busy = false,
+  onConnect,
 }: {
   recommendations: Recommendation[];
   results: Recommendation[];
   search: string;
   resetFilters: () => void;
+  busy?: boolean;
+  onConnect?: (id: number, relationship?: Relationship) => void;
 }) {
   return (
     <>
@@ -346,7 +371,7 @@ export function RecommendationResults({
         </div>
       )}
       <div className="roommate-grid">
-        {results.map(({ roommate, mutual_score }) => (
+        {results.map(({ roommate, mutual_score, relationship }) => (
           <article className="discovery-card" key={roommate.id}>
             <Link
               className="roommate-photo"
@@ -395,6 +420,7 @@ export function RecommendationResults({
                   Move-in {moveInLabel(roommate.housing?.move_in_date)}
                 </span>
               </div>
+              <ConnectionAction relationship={relationship} busy={busy} onAction={() => onConnect?.(roommate.id, relationship)} />
               <Link
                 className="button profile-link"
                 to={`/app/roommates/${roommate.id}${search ? `?${search}` : ""}`}

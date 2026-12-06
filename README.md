@@ -572,3 +572,13 @@ the conversation row before assigning IDs, preserving forward polling cursors
 across concurrent sends. Read receipts are idempotent and never mark the user's
 own messages. Message content has no place in connection events or profile
 snapshots; behavioral history remains unchanged when messages are sent.
+
+The frontend's `/app/connections` page shows incoming, sent and accepted
+relationships with authorized actions. Discover cards and profile pages display
+Connect, Pending, Accept request or Message according to the server relationship.
+Successful acceptance exposes a link using the newly created conversation ID;
+failed writes leave the existing request available for retry. Profile pages use
+the participant-scoped detail API and retain the existing compatibility tables
+when a score is available, so a connection remains viewable after preferences
+change. The navigation includes Connections, and its Refresh button retrieves
+requests or acceptances made in another session.

@@ -1,0 +1,30 @@
+.connections-page { max-width: 1120px; margin: 0 auto; padding: 40px 32px 64px; }
+.connections-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
+.connections-heading h1 { font-size: 32px; letter-spacing: -.8px; margin: 8px 0; }
+.connections-heading p:not(.discovery-eyebrow), .connection-card-body > p { color: var(--muted); font-size: 14px; line-height: 1.65; }
+.connections-section { margin: 32px 0; }
+.connections-section h2 { font-size: 20px; margin-bottom: 16px; }
+.connections-section h2 span { background: var(--mint); color: var(--green); border-radius: 20px; font-size: 13px; padding: 4px 9px; margin-left: 6px; }
+.connection-list { display: grid; gap: 16px; }
+.connection-card { display: flex; padding: 20px; gap: 24px; }
+.connection-portrait { flex: 0 0 110px; height: 130px; border-radius: 12px; overflow: hidden; }
+.connection-portrait img { width: 100%; height: 100%; object-fit: cover; }
+.connection-card-body { flex: 1; min-width: 0; }
+.connection-card-body h3 { margin: 0 0 6px; font-size: 19px; }
+.connection-card-body .connection-date { font-size: 12px; margin: 8px 0 12px; }
+.connection-card-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.connections-empty { background: white; border: 1px dashed var(--border); padding: 28px; border-radius: 14px; color: var(--muted); line-height: 1.65; }
+.connection-feedback { padding: 14px 18px; background: #fff3ef; border-radius: 10px; margin: 16px 0; line-height: 1.5; }
+.connection-feedback.success { background: var(--mint); color: var(--green-dark); }
+.roommate-body > .connection-action { width: 100%; margin-top: 16px; }
+.connection-action:disabled { cursor: default; }
+.profile-introduction .connection-action { width: 100%; margin-top: 24px; }
+@media (max-width: 640px) {
+  .connections-page { padding: 24px 16px 40px; }
+  .connections-heading { align-items: flex-start; gap: 12px; }
+  .connections-heading h1 { font-size: 27px; }
+  .connection-card { padding: 16px; gap: 14px; align-items: flex-start; }
+  .connection-portrait { flex-basis: 64px; height: 76px; border-radius: 10px; }
+  .connection-card-actions .button { padding: 10px 12px; font-size: 13px; }
+  .connections-empty { padding: 20px; }
+}

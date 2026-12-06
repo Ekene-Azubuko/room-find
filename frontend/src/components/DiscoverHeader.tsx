@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../api/AuthContext";
 import { useApi } from "../api/ApiContext";
 import { ApiError } from "../api/client";
@@ -41,14 +41,14 @@ export function DiscoverHeader() {
         Room Find
       </Link>
       <nav aria-label="Main navigation">
-        <Link className="active" to="/app" aria-current="page">
+        <NavLink to="/app" end>
           <Icon name="search" />
           Discover
-        </Link>
-        <span className="future-nav" title="Connections are coming soon">
+        </NavLink>
+        <NavLink to="/app/connections">
           <Icon name="heart" />
-          Connections <small>Soon</small>
-        </span>
+          Connections
+        </NavLink>
       </nav>
       <details className="account-menu">
         <summary>

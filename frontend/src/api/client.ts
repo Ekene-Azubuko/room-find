@@ -31,7 +31,7 @@ export type Answer = {
 export type Roommate = {
   id: number;
   full_name: string;
-  age: number;
+  age: number | null;
   occupation: string;
   bio: string;
   life_stage: string;
@@ -48,6 +48,28 @@ export type Roommate = {
   > | null;
   lifestyle: Record<string, string | null>;
   answers?: Answer[];
+};
+export type Relationship = {
+  status: "unconnected" | "pending" | "connected";
+  direction: "incoming" | "outgoing" | null;
+  connection_id: number | null;
+  conversation_id: number | null;
+};
+export type Connection = {
+  id: number;
+  sender_id: number;
+  recipient_id: number;
+  status: "pending" | "accepted" | "declined" | "withdrawn";
+  created_at: string;
+  updated_at: string;
+  roommate: Roommate;
+  relationship: Relationship;
+};
+export type ConnectionLists = { incoming: Connection[]; outgoing: Connection[]; accepted: Connection[] };
+export type RoommateDetails = {
+  roommate: Roommate;
+  relationship: Relationship;
+  compatibility: Omit<Recommendation, "roommate" | "relationship"> | null;
 };
 export type ComparisonField = {
   section: "housing" | "lifestyle";
@@ -66,6 +88,7 @@ export type DirectionalFit = {
   fields: ComparisonField[];
 };
 export type Recommendation = {
+  relationship?: Relationship;
   roommate: Roommate;
   mutual_score: number;
   viewer_to_candidate: DirectionalFit;
@@ -140,7 +163,14 @@ export function createApiClient() {
     roommates: () => request<{ roommates: Roommate[] }>("/roommates"),
     /** Read a demo roommate by ID; private accounts are never exposed. */
     roommate: (id: string) =>
-      request<{ roommate: Roommate }>(`/roommates/${encodeURIComponent(id)}`),
+      request<RoommateDetails>(`/roommates/${encodeURIComponent(id)}`),
+    /** Read incoming, outgoing and accepted relationships. */
+    connections: () => request<ConnectionLists>("/connections"),
+    /** Request a connection as the signed-in user. */
+    sendConnection: (recipient_id: number) => request<{ connection: Connection }>("/connections", "POST", { recipient_id }),
+    /** Apply a server-authorized transition to a pending request. */
+    changeConnection: (id: number, action: "accept" | "decline" | "withdraw") =>
+      request<{ connection: Connection }>(`/connections/${id}/${action}`, "POST", {}),
     /** Create credentials without implicitly changing the server session. */
     register: (credentials: Credentials) =>
       request<{ user: User }>("/auth/register", "POST", credentials),
