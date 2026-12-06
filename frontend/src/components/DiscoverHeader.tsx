@@ -49,6 +49,7 @@ export function DiscoverHeader() {
           <Icon name="heart" />
           Connections
         </NavLink>
+        <NavLink to="/app/messages">Messages</NavLink>
       </nav>
       <details className="account-menu">
         <summary>

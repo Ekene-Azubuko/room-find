@@ -582,3 +582,26 @@ the participant-scoped detail API and retain the existing compatibility tables
 when a score is available, so a connection remains viewable after preferences
 change. The navigation includes Connections, and its Refresh button retrieves
 requests or acceptances made in another session.
+
+The `/app/messages` and `/app/messages/<conversation-id>` pages provide a
+responsive conversation list and private message view. Summaries and the open
+thread poll every five seconds, pausing while the tab is hidden and cleaning up
+on navigation. Older history is loaded by cursor without duplicating messages;
+new-message polling follows additional pages until caught up. Opening a visible
+conversation marks incoming messages through the displayed cursor as read.
+
+The composer sends plain text (Enter to send, Shift+Enter for a new line), keeps
+its draft on failure, and only appends server-confirmed messages. The UI shows
+loading, empty, unavailable and retryable error states, profile links, timestamps,
+latest-message previews and unread badges. On small screens the conversation
+list and thread are separate views with a back action.
+
+Verification for this increment used the dedicated `room_find_test` database,
+separate signed test-browser sessions for the viewer and seeded roommates, and
+actual frontend/API requests. It covered connect/withdraw/accept/decline,
+acceptance from a recommendation card, two-party messaging and polling, unread
+receipts, a simulated failed send retaining the draft, older history with 56
+messages, unauthorized access, and desktop/mobile layouts. Seeded accounts'
+normal login restriction remains intact; no test login bypass was added to the
+application. Automated checks are `python -m pytest` in the configured test
+backend and `npm test` / `npm run build` in `frontend`.

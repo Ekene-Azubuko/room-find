@@ -6,7 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { createServer } from "vite";
 import { createApiClient, type Connection, type Relationship } from "../src/api/client.ts";
 
-const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom" });
+const server = await createServer({ server: { middlewareMode: true, hmr: { port: 0 } }, appType: "custom" });
 after(() => server.close());
 afterEach(() => mock.restoreAll());
 const { ConnectionAction } = await server.ssrLoadModule("/src/components/ConnectionAction.tsx");
