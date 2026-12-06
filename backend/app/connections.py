@@ -9,12 +9,12 @@ from sqlalchemy.orm import selectinload
 from werkzeug.exceptions import BadRequest, Conflict, Forbidden, NotFound
 
 from .extensions import db
-from .models import Connection, ConnectionEvent, ProfileSnapshot, User
+from .models import Connection, ConnectionEvent, Conversation, ProfileSnapshot, User
 
 
 def active_connections(user_id):
     """Select pending or accepted relationships belonging to one account."""
-    return db.select(Connection).where(
+    return db.select(Connection).options(selectinload(Connection.conversation)).where(
         (Connection.sender_id == user_id) | (Connection.recipient_id == user_id),
         Connection.status.in_(["pending", "accepted"]))
 
@@ -22,10 +22,11 @@ def active_connections(user_id):
 def relationship(connection, viewer_id):
     """Expose the viewer's connection state without historical or private account data."""
     if connection is None:
-        return {"status": "unconnected", "direction": None, "connection_id": None}
+        return {"status": "unconnected", "direction": None, "connection_id": None, "conversation_id": None}
     return {"status": "connected" if connection.status == "accepted" else "pending",
             "direction": "outgoing" if connection.sender_id == viewer_id else "incoming",
-            "connection_id": connection.id}
+            "connection_id": connection.id,
+            "conversation_id": connection.conversation.id if connection.conversation else None}
 
 
 def lock_pair(first_id, second_id):
@@ -91,7 +92,7 @@ def send_request(actor_id, recipient_id):
         if existing.status == "accepted" or existing.sender_id == actor_id:
             raise Conflict("An active connection or outgoing request already exists.")
         record_action(existing, users, actor_id, "requested")
-        existing.status = "accepted"
+        accept_connection(existing)
         record_action(existing, users, actor_id, "accepted", automatic=True)
         save_connection()
         return existing, False
@@ -115,7 +116,18 @@ def change_request(connection_id, actor_id, action):
         raise Forbidden("Only the request's sender can withdraw, and only its recipient can accept or decline.")
     if connection.status != "pending":
         raise Conflict("Only pending requests can be changed.")
-    connection.status = action
+    if action == "accepted":
+        accept_connection(connection)
+    else:
+        connection.status = action
     record_action(connection, users, actor_id, action)
     save_connection()
     return connection
+
+
+def accept_connection(connection):
+    """Create the unique thread atomically with acceptance under the existing pair locks."""
+    connection.status = "accepted"
+    if connection.conversation is None:
+        connection.conversation = Conversation()
+        db.session.flush()

@@ -544,3 +544,31 @@ with exact budget amounts and dates. These are the server-current answers when
 the action is processed, not a claim about an earlier browser rendering. Old
 attempts and snapshots are retained after subsequent edits or requests. There
 is no history mutation API, and no messages are stored in this behavioral data.
+
+## Direct messages
+
+The messaging migration creates `conversations` (unique `connection_id`) and
+`messages`, and backfills one conversation per previously accepted connection.
+New acceptance and mutual requests create the conversation in the same atomic
+transaction as the connection event. Connection responses now include
+`relationship.conversation_id` for immediate navigation.
+
+Authenticated endpoints:
+
+- `GET /api/conversations`: other participant, latest message and unread count.
+- `GET /api/conversations/<id>/messages?limit=50`: latest page in chronological
+  order, with `next_before_id` for older history. `before_id` and `after_id` are
+  mutually exclusive; limits are 1–100. Poll using `after_id` and continue with
+  `next_after_id` while `has_more` is true.
+- `POST /api/conversations/<id>/messages` with `{"content": "Hello"}`: text of
+  1–5,000 characters, sent as the signed-in user (201).
+- `POST /api/conversations/<id>/read` with `{"through_id": 123}`: mark only
+  incoming messages through a message actually displayed in that thread.
+- `GET /api/conversations/unread-count`: total and per-conversation unread counts.
+
+Every read/write is scoped to an accepted connection participant. Unrelated or
+inactive threads return 404; all writes use CSRF. Message writes serialize on
+the conversation row before assigning IDs, preserving forward polling cursors
+across concurrent sends. Read receipts are idempotent and never mark the user's
+own messages. Message content has no place in connection events or profile
+snapshots; behavioral history remains unchanged when messages are sent.

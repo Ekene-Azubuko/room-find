@@ -1,5 +1,5 @@
 """Authenticated discovery of explicitly seeded demo profiles."""
-from flask import Blueprint, g, jsonify, send_file
+from flask import Blueprint, g, jsonify, request, send_file
 from io import BytesIO
 from sqlalchemy.orm import selectinload
 from werkzeug.exceptions import BadRequest, NotFound
@@ -8,11 +8,13 @@ from .auth.security import login_required
 from .demo import DEMO_KEYS
 from .recommendation_fixtures import FIXTURE_KEYS
 from .extensions import db
-from .models import Connection, User
+from .models import Connection, Message, User, utc_now
+from .messaging import (conversation_summaries, find_conversation, positive_query_integer,
+                        serialize_message, unread_counts)
 from .matching import match, match_candidates
 from .connections import active_connections, change_request, relationship, send_request
 from .serialization import utc_timestamp
-from .validation import json_object, reject_unknown_fields
+from .validation import json_object, nullable_text, reject_unknown_fields
 from .preferences.validation import WRITABLE_FIELDS
 from .preferences.routes import serialize_lifestyle
 
@@ -171,3 +173,95 @@ def update_connection_request(connection_id, action):
     reject_unknown_fields(json_object(), set())
     connection = change_request(connection_id, g.user.id, actions[action])
     return jsonify({"connection": serialize_connection(connection)})
+
+
+def serialize_conversation(conversation, latest=None, unread_count=0):
+    """Describe an authorized conversation and its other participant."""
+    connection = conversation.connection
+    other = connection.recipient if connection.sender_id == g.user.id else connection.sender
+    return {"id": conversation.id, "connection_id": connection.id,
+            "created_at": utc_timestamp(conversation.created_at), "roommate": serialize_roommate(other),
+            "latest_message": serialize_message(latest) if latest else None, "unread_count": unread_count}
+
+
+@discovery.get("/conversations")
+@login_required
+def list_conversations():
+    """Return this user's accepted conversations with latest-message and unread summaries."""
+    conversations, latest, counts = conversation_summaries(g.user.id)
+    return jsonify({"conversations": [serialize_conversation(row, latest.get(row.id), counts.get(row.id, 0))
+                                      for row in conversations]})
+
+
+@discovery.get("/conversations/unread-count")
+@login_required
+def get_unread_count():
+    """Return the total and per-thread count of unread incoming messages."""
+    counts = unread_counts(g.user.id)
+    return jsonify({"unread_count": sum(counts.values()), "conversations": [
+        {"conversation_id": key, "unread_count": count} for key, count in sorted(counts.items())]})
+
+
+@discovery.get("/conversations/<int:conversation_id>/messages")
+@login_required
+def get_messages(conversation_id):
+    """Read chronological messages using bounded older-history or newer-message cursors."""
+    conversation = find_conversation(conversation_id, g.user.id)
+    reject_unknown_fields(request.args, {"before_id", "after_id", "limit"})
+    limit = positive_query_integer("limit", default=50, maximum=100)
+    before = positive_query_integer("before_id")
+    after = positive_query_integer("after_id")
+    if before is not None and after is not None:
+        raise BadRequest("Use before_id or after_id, not both.")
+    query = db.select(Message).where(Message.conversation_id == conversation.id)
+    if before is not None:
+        query = query.where(Message.id < before)
+    if after is not None:
+        query = query.where(Message.id > after)
+    query = query.order_by(Message.id.asc() if after is not None else Message.id.desc()).limit(limit + 1)
+    rows = db.session.execute(query).scalars().all()
+    has_more = len(rows) > limit
+    rows = rows[:limit]
+    if after is None:
+        rows.reverse()
+    return jsonify({"conversation": serialize_conversation(conversation),
+                    "messages": [serialize_message(row) for row in rows], "has_more": has_more,
+                    "next_before_id": rows[0].id if has_more and after is None else None,
+                    "next_after_id": rows[-1].id if rows else after})
+
+
+@discovery.post("/conversations/<int:conversation_id>/messages")
+@login_required
+def send_message(conversation_id):
+    """Persist bounded message text only for a current participant in an accepted connection."""
+    conversation = find_conversation(conversation_id, g.user.id, lock=True)
+    request.max_content_length = 32768
+    data = json_object()
+    reject_unknown_fields(data, {"content"})
+    content = nullable_text(data.get("content"), "content", 5000, trim=True, allow_blank=False)
+    if content is None:
+        raise BadRequest("Message content is required.")
+    message = Message(conversation_id=conversation.id, sender_id=g.user.id, content=content)
+    db.session.add(message)
+    db.session.commit()
+    return jsonify({"message": serialize_message(message)}), 201
+
+
+@discovery.post("/conversations/<int:conversation_id>/read")
+@login_required
+def mark_messages_read(conversation_id):
+    """Mark only incoming messages through the last displayed message as read."""
+    find_conversation(conversation_id, g.user.id, lock=True)
+    data = json_object()
+    reject_unknown_fields(data, {"through_id"})
+    through_id = data.get("through_id")
+    if type(through_id) is not int or through_id <= 0:
+        raise BadRequest("through_id must be a positive message ID.")
+    message = db.session.execute(db.select(Message.id).where(
+        Message.id == through_id, Message.conversation_id == conversation_id)).scalar_one_or_none()
+    if message is None:
+        raise BadRequest("through_id must identify a message in this conversation.")
+    result = db.session.execute(db.update(Message).where(Message.conversation_id == conversation_id,
+        Message.sender_id != g.user.id, Message.id <= through_id, Message.read_at.is_(None)).values(read_at=utc_now()))
+    db.session.commit()
+    return jsonify({"marked_read": result.rowcount})

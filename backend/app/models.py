@@ -109,6 +109,7 @@ class Connection(db.Model):
                            onupdate=utc_now, server_default=db.func.now())
     sender = db.relationship("User", foreign_keys=[sender_id])
     recipient = db.relationship("User", foreign_keys=[recipient_id])
+    conversation = db.relationship("Conversation", back_populates="connection", uselist=False)
 
 
 class ProfileSnapshot(db.Model):
@@ -139,3 +140,30 @@ class ConnectionEvent(db.Model):
     actor_snapshot_id = db.Column(db.Integer, db.ForeignKey("profile_snapshots.id"), nullable=False)
     candidate_snapshot_id = db.Column(db.Integer, db.ForeignKey("profile_snapshots.id"), nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now, server_default=db.func.now())
+
+
+class Conversation(db.Model):
+    """Give each accepted connection a single private direct-message thread."""
+
+    __tablename__ = "conversations"
+    id = db.Column(db.Integer, primary_key=True)
+    connection_id = db.Column(db.Integer, db.ForeignKey("connections.id"), nullable=False, unique=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now, server_default=db.func.now())
+    connection = db.relationship("Connection", back_populates="conversation")
+
+
+class Message(db.Model):
+    """Store conversation text and the recipient's read timestamp separately from behavior events."""
+
+    __tablename__ = "messages"
+    __table_args__ = (
+        db.CheckConstraint("char_length(btrim(content)) > 0 AND char_length(content) <= 5000", name="message_content_length"),
+        db.Index("message_conversation_cursor", "conversation_id", "id"),
+        db.Index("message_unread", "conversation_id", postgresql_where=db.text("read_at IS NULL")),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    conversation_id = db.Column(db.Integer, db.ForeignKey("conversations.id"), nullable=False)
+    sender_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    content = db.Column(db.Text, nullable=False)
+    sent_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now, server_default=db.func.now())
+    read_at = db.Column(db.DateTime(timezone=True))

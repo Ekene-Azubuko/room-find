@@ -138,4 +138,4 @@ def test_recommendation_relationship_status(app, authenticated_client):
     request = client.post("/api/connections", json={"recipient_id": uid}).json["connection"]
     after = client.get("/api/recommendations").json["recommendations"]
     assert next(row for row in after if row["roommate"]["id"] == uid)["relationship"] == {
-        "status": "pending", "direction": "outgoing", "connection_id": request["id"]}
+        "status": "pending", "direction": "outgoing", "connection_id": request["id"], "conversation_id": None}
