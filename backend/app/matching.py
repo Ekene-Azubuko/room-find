@@ -1,6 +1,8 @@
 """Pure comparisons of saved housing plans and directional lifestyle preferences."""
 from decimal import Decimal
 
+import numpy as np
+
 from .preferences.questions import QUESTIONS, QUESTIONS_BY_KEY
 
 HOUSING_FLAGS = {
@@ -72,41 +74,136 @@ def field_result(section, field, score, required, no_preference=False):
             "included_in_average": not required and status == "assessed"}
 
 
-def assess(person, other):
-    """Check one person's requirements and average their known flexible fields."""
-    housing, other_housing = person["housing"], other["housing"]
-    fields = [field_result("housing", field, housing_fit(field, housing, other_housing),
-                           bool(housing.get(flag))) for field, flag in HOUSING_FLAGS.items()]
-    for question in QUESTIONS:
-        key = question["question_key"]
-        own = person["lifestyle"].get(key, {})
-        candidate = other["lifestyle"].get(key, {})
-        preference = own.get("roommate_answer")
-        result = field_result("lifestyle", key,
-                              lifestyle_fit(key, preference, candidate.get("own_answer")),
-                              bool(own.get("is_requirement")), preference == "no_preference")
-        result.update(preference=preference, personal_answer=candidate.get("own_answer"))
-        fields.append(result)
+def housing_value(field, housing):
+    """Return an exact, normalized housing value or None for an incomplete answer."""
+    if field == "budget":
+        bounds = (housing.get("budget_min"), housing.get("budget_max"))
+        return None if None in bounds else bounds
+    value = housing.get(field)
+    if field == "neighborhood":
+        return normalize_location(value) or None
+    return value
+
+
+def housing_answer(field, value):
+    """Expand one housing column value for the existing field comparison helper."""
+    if field == "budget":
+        return dict(zip(("budget_min", "budget_max"), value))
+    return {field: value}
+
+
+def build_matrices(profiles):
+    """Encode ID-keyed profiles into shared field columns and field-level masks."""
+    user_ids = list(profiles)
+    groups = []
+    column_count = 0
+    for field in [*HOUSING_FLAGS, *QUESTIONS_BY_KEY]:
+        section = "housing" if field in HOUSING_FLAGS else "lifestyle"
+        if section == "housing":
+            values = sorted({value for person in profiles.values()
+                             if (value := housing_value(field, person["housing"])) is not None})
+        else:
+            values = QUESTIONS_BY_KEY[field]["own_answers"]
+        groups.append({"section": section, "field": field, "values": values,
+                       "columns": slice(column_count, column_count + len(values))})
+        column_count += len(values)
+    shape = (len(user_ids), len(groups))
+    preferences = np.zeros((len(user_ids), column_count))
+    actual = np.zeros_like(preferences)
+    known = np.zeros(shape, dtype=bool)
+    specific = np.zeros(shape, dtype=bool)
+    required = np.zeros(shape, dtype=bool)
+    no_preference = np.zeros(shape, dtype=bool)
+    for row, person in enumerate(profiles.values()):
+        for index, group in enumerate(groups):
+            field, values, columns = group["field"], group["values"], group["columns"]
+            if group["section"] == "housing":
+                answer = housing_value(field, person["housing"])
+                required[row, index] = bool(person["housing"].get(HOUSING_FLAGS[field]))
+                specific[row, index] = answer is not None
+                fits = [housing_fit(field, person["housing"], housing_answer(field, value))
+                        for value in values]
+            else:
+                saved = person["lifestyle"].get(field, {})
+                answer, preference = saved.get("own_answer"), saved.get("roommate_answer")
+                required[row, index] = bool(saved.get("is_requirement"))
+                no_preference[row, index] = preference == "no_preference"
+                specific[row, index] = (preference in QUESTIONS_BY_KEY[field]["roommate_answers"]
+                                        and preference != "no_preference")
+                fits = [lifestyle_fit(field, preference, value) for value in values]
+            preferences[row, columns] = [fit if fit is not None else 0 for fit in fits]
+            if answer in values:
+                known[row, index] = True
+                actual[row, columns.start + values.index(answer)] = 1
+    flexible = specific & ~required & ~no_preference
+    flexible_preferences = preferences.copy()
+    for index, group in enumerate(groups):
+        flexible_preferences[:, group["columns"]] *= flexible[:, index, None]
+    return {"user_ids": user_ids, "row_by_id": {uid: row for row, uid in enumerate(user_ids)},
+            "profiles": list(profiles.values()), "groups": groups,
+            "P": preferences, "A": actual, "P_flexible": flexible_preferences,
+            "known": known, "specific": specific, "required": required,
+            "no_preference": no_preference, "flexible": flexible}
+
+
+def matrix_direction(matrices, viewer_row, candidate_row, total):
+    """Explain encoded field fits and normalize a matrix-computed directional sum."""
+    fields = []
+    for index, group in enumerate(matrices["groups"]):
+        score = None
+        if matrices["specific"][viewer_row, index] and matrices["known"][candidate_row, index]:
+            columns = group["columns"]
+            score = float(matrices["P"][viewer_row, columns] @ matrices["A"][candidate_row, columns])
+        item = field_result(group["section"], group["field"], score,
+                            bool(matrices["required"][viewer_row, index]),
+                            bool(matrices["no_preference"][viewer_row, index]))
+        if group["section"] == "lifestyle":
+            field = group["field"]
+            item.update(
+                preference=matrices["profiles"][viewer_row]["lifestyle"].get(field, {}).get("roommate_answer"),
+                personal_answer=matrices["profiles"][candidate_row]["lifestyle"].get(field, {}).get("own_answer"))
+        fields.append(item)
+    count = int(np.count_nonzero(matrices["flexible"][viewer_row] & matrices["known"][candidate_row]))
     eligible = all(not item["is_requirement"] or item["status"] in {"passed", "no_preference"}
                    for item in fields)
-    scores = [item["score"] for item in fields if item["included_in_average"]]
-    return {"requirements_passed": eligible,
-            "score": sum(scores) / len(scores) if scores else None,
-            "assessed_flexible_count": len(scores), "fields": fields}
+    return {"requirements_passed": eligible, "score": float(total) / count if count else None,
+            "assessed_flexible_count": count, "fields": fields}
+
+
+def match_candidates(viewer_id, profiles):
+    """Score only the viewer's two directions, returning eligible results by user ID."""
+    viewer = profiles[viewer_id]
+    city = normalize_location(viewer["housing"].get("city"))
+    pool = {uid: person for uid, person in profiles.items()
+            if uid == viewer_id or (city and normalize_location(person["housing"].get("city")) == city)}
+    matrices = build_matrices(pool)
+    viewer_row = matrices["row_by_id"][viewer_id]
+    candidate_ids = [uid for uid in pool if uid != viewer_id]
+    rows = [matrices["row_by_id"][uid] for uid in candidate_ids]
+    # Two vector products avoid building an unnecessary all-users score matrix.
+    forward = matrices["P_flexible"][viewer_row] @ matrices["A"][rows].T
+    reverse = matrices["P_flexible"][rows] @ matrices["A"][viewer_row]
+    results = {}
+    for index, uid in enumerate(candidate_ids):
+        first = matrix_direction(matrices, viewer_row, rows[index], forward[index])
+        second = matrix_direction(matrices, rows[index], viewer_row, reverse[index])
+        if any(not direction["requirements_passed"] or direction["score"] is None
+               for direction in (first, second)):
+            continue
+        a, b = first["score"], second["score"]
+        mutual = 200 * (a * b) / (a + b) if a > 0 and b > 0 else 0.0
+        results[uid] = {"mutual_score": mutual, "viewer_to_candidate": first,
+                        "candidate_to_viewer": second}
+    return results
+
+
+def assess(person, other):
+    """Expose one matrix-backed directional assessment for pairwise callers."""
+    matrices = build_matrices({0: person, 1: other})
+    total = matrices["P_flexible"][0] @ matrices["A"][1]
+    return matrix_direction(matrices, 0, 1, total)
 
 
 def match(viewer, candidate):
-    """Return mutual and directional scores only for eligible, assessable pairs."""
-    city = normalize_location(viewer["housing"].get("city"))
-    if not city or city != normalize_location(candidate["housing"].get("city")):
-        return None
-    viewer_to_candidate = assess(viewer, candidate)
-    candidate_to_viewer = assess(candidate, viewer)
-    directions = (viewer_to_candidate, candidate_to_viewer)
-    if any(not direction["requirements_passed"] or direction["score"] is None
-           for direction in directions):
-        return None
-    a, b = (direction["score"] for direction in directions)
-    mutual = 200 * (a * b) / (a + b) if a > 0 and b > 0 else 0.0
-    return {"mutual_score": mutual, "viewer_to_candidate": viewer_to_candidate,
-            "candidate_to_viewer": candidate_to_viewer}
+    """Return the matrix-backed result for an eligible, assessable pair."""
+    return match_candidates(0, {0: viewer, 1: candidate}).get(1)
