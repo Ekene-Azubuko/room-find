@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import type { ReactNode } from "react";
+import { ThemeToggle } from "./ThemeToggle";
 import { Icon } from "./Icon";
 
 /** Keep the Room Find wordmark and page navigation consistent. */
@@ -12,7 +13,10 @@ export function Header({ children }: { children?: ReactNode }) {
         </span>
         Room Find
       </Link>
-      <nav aria-label="Main navigation">{children}</nav>
+      <nav aria-label="Main navigation">
+        <ThemeToggle />
+        {children}
+      </nav>
     </header>
   );
 }

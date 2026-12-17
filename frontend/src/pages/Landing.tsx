@@ -35,7 +35,7 @@ export function Landing() {
             <div className="avatar-stack">
               <img src="/images/maya.jpg" alt="" />
               <img src="/images/jordan.jpg" alt="" />
-              <img src="/images/avatar.jpg" alt="" />
+              <img src="/images/priya.jpg" alt="" />
             </div>
             <span>Join 2,400+ people finding better roommate matches</span>
           </div>

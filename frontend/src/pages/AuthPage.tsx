@@ -55,9 +55,6 @@ export function AuthPage({ register = false }: { register?: boolean }) {
       </Header>
       <main className="auth-layout">
         <section className="auth-story">
-          <div className="eyebrow-pill">
-            <Icon name="sparkles" />A little more you. A little more home.
-          </div>
           <h1>
             {register ? (
               <>
@@ -181,7 +178,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
             </fieldset>
             <div className="form-security">
               <Icon name="lock" />
-              Your answers are private.
+              Matches can see your profile and preferences.
             </div>
           </form>
           <p className="auth-switch">

@@ -1,4 +1,4 @@
-import type { Housing } from "../../api/client";
+import type { Answer, Housing } from "../../api/client";
 
 export const steps = ["Your profile", "Housing", "Lifestyle", "Review"];
 export const titles = [
@@ -114,11 +114,21 @@ export const questionTitles: Record<Question, string> = {
   cleanliness: "How do you usually keep shared spaces?",
   noise: "Noise at home",
   sleep_schedule: "Your usual sleep schedule",
-  roommate_dynamic: "Roommate dynamic",
+  roommate_dynamic: "How social would you like home to feel?",
   pets: "Do you have pets?",
   smoking: "Do you smoke?",
   daytime_visitors: "How often do you have daytime visitors?",
   overnight_guests: "How often do you have overnight guests?",
+};
+export const roommateQuestionTitles: Record<Question, string> = {
+  cleanliness: "How would you like a roommate to keep shared spaces?",
+  noise: "What noise level would you prefer in a roommate?",
+  sleep_schedule: "What sleep schedule would you prefer in a roommate?",
+  roommate_dynamic: "What roommate dynamic would you prefer?",
+  pets: "Are you comfortable living with a roommate who has pets?",
+  smoking: "Are you comfortable living with a roommate who smokes?",
+  daytime_visitors: "How often are you comfortable with a roommate having daytime visitors?",
+  overnight_guests: "How often are you comfortable with a roommate having overnight guests?",
 };
 /** Supply distinct personal facts and acceptable roommate choices. */
 export function questionOptions(
@@ -180,5 +190,37 @@ export function answerLabel(
     questionOptions(key, expectation).find(
       ([option]) => option === value,
     )?.[1] || "Not provided"
+  );
+}
+
+/** Build one writable answer pair without copying GET metadata or changing the other side. */
+export function editedAnswer(
+  saved: Answer,
+  side: string,
+  value: string,
+  priority = saved.is_requirement,
+): Answer {
+  const roommateAnswer =
+    side === "roommate" ? value || null : saved.roommate_answer;
+  return {
+    question_key: saved.question_key,
+    own_answer: side === "own" ? value || null : saved.own_answer,
+    roommate_answer: roommateAnswer,
+    is_requirement:
+      side === "own"
+        ? saved.is_requirement
+        : !!roommateAnswer && roommateAnswer !== "no_preference" && priority,
+  };
+}
+
+/** Apply the existing currency input's bounds and cent increment before revealing priority. */
+export function validBudgetAmount(value: string) {
+  const amount = Number(value);
+  return (
+    value !== "" &&
+    Number.isFinite(amount) &&
+    amount >= 0 &&
+    amount <= 99999999.99 &&
+    Math.abs(amount * 100 - Math.round(amount * 100)) < 0.000001
   );
 }

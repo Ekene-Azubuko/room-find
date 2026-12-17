@@ -10,6 +10,8 @@ import { useApi } from "./ApiContext";
 
 type Auth = {
   user: User | null;
+  photoUrl: string | null;
+  setPhotoUrl: (url: string | null) => void;
   loading: boolean;
   error: string;
   setUser: (user: User | null) => void;
@@ -21,6 +23,7 @@ const AuthContext = createContext<Auth | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const api = useApi();
   const [user, setUser] = useState<User | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   /** Refresh identity and distinguish a signed-out browser from a failed connection. */
@@ -43,9 +46,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
   useEffect(() => {
     void reload();
+    /** Recheck cookies when the browser restores a page from its back/forward cache. */
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) void reload();
+    }
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
   }, [api]);
+  useEffect(() => {
+    let active = true;
+    setPhotoUrl(null);
+    if (user) {
+      api.profile().then(({ profile }) => {
+        if (active) setPhotoUrl(profile.photo_url);
+      }).catch((error) => {
+        if (!active) return;
+        if (error instanceof ApiError && error.status === 401) setUser(null);
+        else console.error("Unable to load your account photo.", error);
+      });
+    }
+    return () => { active = false; };
+  }, [api, user?.id]);
   return (
-    <AuthContext.Provider value={{ user, setUser, loading, error, reload }}>
+    <AuthContext.Provider value={{ user, setUser, photoUrl, setPhotoUrl, loading, error, reload }}>
       {children}
     </AuthContext.Provider>
   );

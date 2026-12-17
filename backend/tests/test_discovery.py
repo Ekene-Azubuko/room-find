@@ -74,7 +74,8 @@ def test_profile_detail_and_private_account_boundaries(app, authenticated_client
         url = f"/api/roommates/{roommate['id']}"
         response = authenticated_client.get(url)
         assert response.status_code == 200
-        assert response.json == {"roommate": roommate}
+        assert response.json["roommate"] == roommate
+        assert response.json["relationship"]["status"] == "unconnected"
         assert response.headers["Cache-Control"] == "no-store"
         assert app.test_client().get(url).status_code == 401
     own_id = authenticated_client.get("/api/auth/me").json["user"]["id"]

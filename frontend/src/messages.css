@@ -1,0 +1,70 @@
+.messages-page { padding: 28px var(--page-gutter); height: calc(100dvh - var(--header-height)); min-height: 480px; max-width: var(--content-width); margin: auto; }
+.messages-layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); height: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: var(--card-radius); overflow: hidden; box-shadow: var(--card-shadow); }
+.conversation-sidebar { min-height: 0; overflow-y: auto; border-right: 1px solid var(--border); }
+.messages-title { padding: 26px 22px; border-bottom: 1px solid var(--border); }
+.messages-title h1 { font-size: 27px; margin: 8px 0; letter-spacing: -.5px; }
+.messages-title > p:last-child { color: var(--muted); line-height: 1.5; font-size: 13px; }
+.conversation-list { margin: 0; padding: 8px; list-style: none; }
+.conversation-link { display: flex; align-items: center; gap: 12px; border-radius: 12px; padding: 16px 12px; margin-bottom: 4px; }
+.conversation-link:hover { background: var(--background); }
+.conversation-link.selected { background: var(--mint); }
+.conversation-link > img, .conversation-header > img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.conversation-summary { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 5px; }
+.conversation-summary strong { font-size: 14px; }
+.message-preview { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conversation-summary time { font-size: 11px; color: var(--muted); }
+.unread-badge { display: inline-grid; place-items: center; min-width: 23px; height: 23px; padding: 0 5px; color: white; background: var(--solid-green); border-radius: 20px; font-size: 11px; font-weight: 600; }
+.conversation-view { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.conversation-header { display: flex; align-items: center; gap: 13px; padding: 18px 24px; border-bottom: 1px solid var(--border); }
+.conversation-header > div { flex: 1; min-width: 0; }
+.conversation-header h1 { font-size: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.conversation-header p { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.conversation-header .button { font-size: 12px; padding: 9px 12px; white-space: nowrap; }
+.messages-back { display: none; }
+.message-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 24px; background: light-dark(#fbfcfb, #101915); }
+.message-history { list-style: none; margin: 0; padding: 0; }
+.message-row { display: flex; justify-content: flex-start; margin: 0 0 14px; }
+.message-row.own { justify-content: flex-end; }
+.message-bubble { max-width: min(82%, 580px); padding: 12px 16px 9px; border: 1px solid var(--border); border-radius: 16px 16px 16px 4px; background: var(--surface); }
+.message-row.own .message-bubble { background: var(--mint); border-color: light-dark(#d9eee1, #365949); border-radius: 16px 16px 4px 16px; }
+.message-bubble p { font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message-bubble time { display: block; text-align: right; font-size: 10px; color: var(--muted); margin-top: 7px; }
+.message-composer { padding: 18px 24px 12px; border-top: 1px solid var(--border); }
+.composer-controls { display: flex; align-items: flex-end; gap: 12px; }
+.composer-controls textarea { flex: 1; min-width: 0; resize: vertical; max-height: 160px; min-height: 66px; border: 1px solid var(--border); border-radius: 12px; padding: 12px; font-size: 14px; line-height: 1.45; background: light-dark(#fbfcfb, #101915); }
+.composer-controls .button { min-height: 44px; margin-bottom: 1px; }
+.composer-hint { display: flex; justify-content: space-between; gap: 8px; font-size: 10px; color: var(--muted); margin: 8px 0 0; }
+.message-error { margin: 8px 14px; padding: 12px; background: light-dark(#fff3ef, #462925); border-radius: 8px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.message-error .text-button { margin-left: 8px; }
+.load-older { display: block; margin: 0 auto 24px; font-size: 12px; }
+.message-empty { text-align: center; padding: 32px 24px; color: var(--muted); font-size: 14px; line-height: 1.7; }
+.message-empty h2 { font-size: 18px; color: var(--text); margin-bottom: 8px; }
+.message-empty .button { margin-top: 16px; }
+.conversation-placeholder { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 48px; gap: 15px; background: light-dark(#fbfcfb, #101915); }
+.conversation-placeholder > .icon { width: 54px; height: 54px; padding: 14px; border-radius: var(--card-radius); background: var(--mint); color: var(--green); }
+.conversation-placeholder h2 { font-size: 24px; letter-spacing: -.5px; }
+.conversation-placeholder p { max-width: 370px; font-size: 14px; color: var(--muted); line-height: 1.7; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+@media (max-width: 1000px) { .messages-layout { grid-template-columns: 270px minmax(0, 1fr); } .messages-page { padding: 20px; } }
+@media (max-width: 760px) {
+  .messages-page { padding: 0; height: calc(100dvh - var(--header-height)); min-height: 380px; }
+  .messages-layout { display: block; border-radius: 0; border-width: 0; }
+  .conversation-sidebar { height: 100%; border: 0; }
+  .messages-page.has-thread .conversation-sidebar, .conversation-placeholder { display: none; }
+  .conversation-view { height: 100%; }
+  .conversation-header { padding: 14px 16px; gap: 10px; }
+  .conversation-header > img { width: 36px; height: 36px; }
+  .conversation-header h1 { font-size: 16px; }
+  .messages-back { display: flex; padding: 4px 2px; color: var(--green); }
+  .message-scroll { padding: 18px 14px; }
+  .message-composer { padding: 12px 14px max(12px, env(safe-area-inset-bottom)); }
+  .composer-controls { gap: 8px; }
+  .composer-controls textarea { min-height: 56px; }
+  .composer-controls .button { padding: 12px 17px; }
+  .message-bubble { max-width: 87%; }
+}
+/* Card-style profile links should not consume the whole conversation header. */
+.conversation-header .profile-link { width: auto; margin: 0; flex: 0 0 auto; }
+.message-row { position: relative; }
+.connection-card-actions .profile-link { width: auto; margin: 0; }
+.connections-page > .profile-link { display: inline-flex; width: auto; }

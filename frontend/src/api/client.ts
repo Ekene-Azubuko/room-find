@@ -31,10 +31,10 @@ export type Answer = {
 export type Roommate = {
   id: number;
   full_name: string;
-  age: number;
-  occupation: string;
-  bio: string;
-  life_stage: string;
+  age: number | null;
+  occupation: string | null;
+  bio: string | null;
+  life_stage: string | null;
   photo_url: string;
   is_demo: boolean;
   housing: Pick<
@@ -48,6 +48,55 @@ export type Roommate = {
   > | null;
   lifestyle: Record<string, string | null>;
   answers?: Answer[];
+};
+export type Relationship = {
+  status: "unconnected" | "pending" | "connected";
+  direction: "incoming" | "outgoing" | null;
+  connection_id: number | null;
+  conversation_id: number | null;
+};
+export type Connection = {
+  notification_unread?: boolean;
+  id: number;
+  sender_id: number;
+  recipient_id: number;
+  status: "pending" | "accepted" | "declined" | "withdrawn";
+  created_at: string;
+  updated_at: string;
+  roommate: Roommate;
+  relationship: Relationship;
+};
+export type ConnectionLists = { incoming: Connection[]; outgoing: Connection[]; accepted: Connection[] };
+export type ActivityFeed = ConnectionLists & {
+  messages: (Message & { notification_unread: boolean })[];
+};
+export type RoommateDetails = {
+  roommate: Roommate;
+  relationship: Relationship;
+  compatibility: Omit<Recommendation, "roommate" | "relationship"> | null;
+};
+export type Message = {
+  id: number;
+  conversation_id: number;
+  sender_id: number;
+  content: string;
+  sent_at: string;
+  read_at: string | null;
+};
+export type Conversation = {
+  id: number;
+  connection_id: number;
+  created_at: string;
+  roommate: Roommate;
+  latest_message: Message | null;
+  unread_count: number;
+};
+export type MessagePage = {
+  conversation: Conversation;
+  messages: Message[];
+  has_more: boolean;
+  next_before_id: number | null;
+  next_after_id: number | null;
 };
 export type ComparisonField = {
   section: "housing" | "lifestyle";
@@ -66,6 +115,7 @@ export type DirectionalFit = {
   fields: ComparisonField[];
 };
 export type Recommendation = {
+  relationship?: Relationship;
   roommate: Roommate;
   mutual_score: number;
   viewer_to_candidate: DirectionalFit;
@@ -140,7 +190,33 @@ export function createApiClient() {
     roommates: () => request<{ roommates: Roommate[] }>("/roommates"),
     /** Read a demo roommate by ID; private accounts are never exposed. */
     roommate: (id: string) =>
-      request<{ roommate: Roommate }>(`/roommates/${encodeURIComponent(id)}`),
+      request<RoommateDetails>(`/roommates/${encodeURIComponent(id)}`),
+    /** Read incoming, outgoing and accepted relationships. */
+    connections: () => request<ConnectionLists>("/connections"),
+    /** Include the latest incoming preview per conversation. */
+    activity: () => request<ActivityFeed>("/connections?activity=1"),
+    /** Acknowledge only notifications included in the current snapshot. */
+    readActivity: (ids: { incoming: number[]; accepted: number[]; messages: number[] }) =>
+      request<{ ok: boolean }>("/connections/read", "POST", ids),
+    /** Request a connection as the signed-in user. */
+    sendConnection: (recipient_id: number) => request<{ connection: Connection }>("/connections", "POST", { recipient_id }),
+    /** Apply a server-authorized transition to a pending request. */
+    changeConnection: (id: number, action: "accept" | "decline" | "withdraw") =>
+      request<{ connection: Connection }>(`/connections/${id}/${action}`, "POST", {}),
+    /** Read the signed-in participant's private threads. */
+    conversations: () => request<{ conversations: Conversation[] }>("/conversations"),
+    /** Read older history or poll newer messages using a bounded cursor page. */
+    messages: (id: number, options: { before_id?: number; after_id?: number; limit?: number } = {}) => {
+      const query = new URLSearchParams();
+      for (const [key, value] of Object.entries(options)) if (value !== undefined) query.set(key, String(value));
+      return request<MessagePage>(`/conversations/${id}/messages${query.size ? `?${query}` : ""}`);
+    },
+    /** Send plain text with the signed-in sender chosen by the backend. */
+    sendMessage: (id: number, content: string) => request<{ message: Message }>(`/conversations/${id}/messages`, "POST", { content }),
+    /** Mark only incoming messages through the visible cursor as read. */
+    markRead: (id: number, through_id: number) => request<{ marked_read: number }>(`/conversations/${id}/read`, "POST", { through_id }),
+    /** Read total and per-thread unread incoming counts. */
+    unreadCount: () => request<{ unread_count: number; conversations: { conversation_id: number; unread_count: number }[] }>("/conversations/unread-count"),
     /** Create credentials without implicitly changing the server session. */
     register: (credentials: Credentials) =>
       request<{ user: User }>("/auth/register", "POST", credentials),

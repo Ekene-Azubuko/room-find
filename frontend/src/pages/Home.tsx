@@ -1,15 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useApi } from "../api/ApiContext";
 import { useAuth } from "../api/AuthContext";
 import { ApiError, type Recommendation } from "../api/client";
-import { DiscoverHeader } from "../components/DiscoverHeader";
+import { RecommendationCard } from "../components/RecommendationCard";
 import { Icon } from "../components/Icon";
 import {
-  budgetLabel,
   filterRecommendations,
   lifestyleFilters,
-  lifestyleLabel,
   moveInLabel,
   recommendationAreas,
   readFilters,
@@ -25,15 +23,17 @@ export function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [mobile, setMobile] = useState(
+    () => window.matchMedia("(max-width: 560px)").matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 560px)");
+    const update = () => setMobile(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const areas = recommendationAreas(recommendations);
   const filters = readFilters(params, areas);
-  const count =
-    filters.areas.length +
-    filters.lifestyle.length +
-    Number(filters.budget < 2500) +
-    Number(Boolean(filters.date)) +
-    Number(filters.score > 0);
   const results = filterRecommendations(recommendations, params);
   useEffect(() => {
     let active = true;
@@ -109,30 +109,123 @@ export function Home() {
       ? [{ key: "date", value: "", label: `By ${moveInLabel(filters.date)}` }]
       : []),
   ];
+  const budget = (
+    <fieldset>
+      <legend>Monthly budget</legend>
+      <label className="budget-caption" htmlFor="budget-cap">
+        {filters.budget === 2500
+          ? "Any budget"
+          : `Up to $${filters.budget.toLocaleString("en-US")}`}
+      </label>
+      <input
+        id="budget-cap"
+        aria-label="Maximum monthly budget"
+        type="range"
+        min="1000"
+        max="2500"
+        step="50"
+        value={filters.budget}
+        onChange={(event) =>
+          setFilter(
+            "budget",
+            event.target.value === "2500" ? "" : event.target.value,
+          )
+        }
+      />
+      <div className="budget-endpoints">
+        <span>$1,000</span>
+        <span>Any</span>
+      </div>
+      <p className="filter-hint">Includes rent ranges that overlap your cap.</p>
+    </fieldset>
+  );
+  const lifestyle = (
+    <fieldset>
+      <legend>Lifestyle</legend>
+      {lifestyleFilters.map((filter) => (
+        <label className="filter-check" key={filter.key}>
+          <input
+            type="checkbox"
+            checked={filters.lifestyle.includes(filter.key)}
+            onChange={() => toggleFilter("lifestyle", filter.key)}
+          />
+          {filter.label}
+        </label>
+      ))}
+    </fieldset>
+  );
+  const location =
+    (filters.areas.length > 1
+      ? filters.areas.length + " areas"
+      : filters.areas[0]) ||
+    recommendations[0]?.roommate.housing?.city ||
+    "Location";
   return (
-    <>
-      <DiscoverHeader />
-      <div className="discovery-layout">
-        <button
-          className="button filter-toggle"
-          aria-expanded={filtersOpen}
-          aria-controls="discovery-filters"
-          onClick={() => setFiltersOpen(!filtersOpen)}
-        >
-          Filters {count > 0 && `(${count})`} <span aria-hidden="true">⌄</span>
-        </button>
-        <aside
-          id="discovery-filters"
-          className={`discovery-filters ${filtersOpen ? "is-open" : ""}`}
-          aria-label="Roommate filters"
-        >
-          <div className="filter-heading">
-            <h2>Filters</h2>
-            <span className="demo-badge">{count} active</span>
-            <button className="text-button" onClick={() => setParams({})}>
-              Reset
-            </button>
-          </div>
+    <main className="discovery-main" aria-label="Discover">
+      <div
+        className="discovery-filters"
+        role="group"
+        aria-label="Roommate filters"
+      >
+        <FilterMenu label={location} icon="pin">
+          <fieldset>
+            <legend>Location</legend>
+            {!areas.length && <p>No neighborhoods available</p>}
+            {areas.map((area) => (
+              <label className="filter-check" key={area}>
+                <input
+                  type="checkbox"
+                  checked={filters.areas.includes(area)}
+                  onChange={() => toggleFilter("area", area)}
+                />
+                {area}
+              </label>
+            ))}
+          </fieldset>
+        </FilterMenu>
+        <label className="move-control">
+          <Icon name="calendar" />
+          <select
+            aria-label="Move in by"
+            value={filters.date}
+            onChange={(event) => setFilter("date", event.target.value)}
+          >
+            <option value="">Move-in date</option>
+            <option value="2027-01-15">
+              {mobile ? "By 1/15/27" : "By Jan 15, 2027"}
+            </option>
+            <option value="2027-02-01">
+              {mobile ? "By 2/1/27" : "By Feb 1, 2027"}
+            </option>
+            <option value="2027-02-15">
+              {mobile ? "By 2/15/27" : "By Feb 15, 2027"}
+            </option>
+          </select>
+        </label>
+        {!mobile && (
+          <>
+            <FilterMenu
+              label={
+                filters.budget === 2500
+                  ? "Any budget"
+                  : "Up to $" + filters.budget.toLocaleString("en-US")
+              }
+              icon="money"
+            >
+              {budget}
+            </FilterMenu>
+            <FilterMenu label="Lifestyle" icon="home">
+              {lifestyle}
+            </FilterMenu>
+          </>
+        )}
+        <FilterMenu label={mobile ? "Filters" : "More filters"}>
+          {mobile && (
+            <>
+              {budget}
+              {lifestyle}
+            </>
+          )}
           <fieldset>
             <legend>Minimum compatibility</legend>
             <label className="budget-caption" htmlFor="compatibility-min">
@@ -158,149 +251,124 @@ export function Home() {
               <span>100%</span>
             </div>
           </fieldset>
-          <fieldset>
-            <legend>Location</legend>
-            {areas.map((area) => (
-              <label className="filter-check" key={area}>
-                <input
-                  type="checkbox"
-                  checked={filters.areas.includes(area)}
-                  onChange={() => toggleFilter("area", area)}
-                />
-                {area}
-              </label>
-            ))}
-          </fieldset>
-          <fieldset>
-            <legend>Monthly budget</legend>
-            <label className="budget-caption" htmlFor="budget-cap">
-              {filters.budget === 2500
-                ? "Any budget"
-                : `Up to $${filters.budget.toLocaleString("en-US")}`}
-            </label>
-            <input
-              id="budget-cap"
-              aria-label="Maximum monthly budget"
-              type="range"
-              min="1000"
-              max="2500"
-              step="50"
-              value={filters.budget}
-              onChange={(event) =>
-                setFilter(
-                  "budget",
-                  event.target.value === "2500" ? "" : event.target.value,
-                )
-              }
-            />
-            <div className="budget-endpoints">
-              <span>$1,000</span>
-              <span>Any</span>
-            </div>
-            <p className="filter-hint">
-              Includes rent ranges that overlap your cap.
-            </p>
-          </fieldset>
-          <fieldset>
-            <legend>Move-in date</legend>
-            <select
-              aria-label="Move in by"
-              value={filters.date}
-              onChange={(event) => setFilter("date", event.target.value)}
-            >
-              <option value="">Any date</option>
-              <option value="2027-01-15">By Jan 15, 2027</option>
-              <option value="2027-02-01">By Feb 1, 2027</option>
-              <option value="2027-02-15">By Feb 15, 2027</option>
-            </select>
-          </fieldset>
-          <fieldset>
-            <legend>Lifestyle</legend>
-            {lifestyleFilters.map((filter) => (
-              <label className="filter-check" key={filter.key}>
-                <input
-                  type="checkbox"
-                  checked={filters.lifestyle.includes(filter.key)}
-                  onChange={() => toggleFilter("lifestyle", filter.key)}
-                />
-                {filter.label}
-              </label>
-            ))}
-          </fieldset>
-          <Link className="edit-preferences" to="/setup">
-            Edit all preferences <Icon name="arrow" />
-          </Link>
-        </aside>
-        <main className="discovery-main">
-          <p className="discovery-eyebrow">FIND YOUR PEOPLE</p>
-          <div className="discovery-title">
-            <div>
-              <h1>Roommates you may click with</h1>
-              <p>
-                Explore roommates who meet your mutual requirements, ranked by
-                compatibility with your saved preferences.
-              </p>
-            </div>
-            <label className="sort-label">
-              Sort by
-              <select
-                aria-label="Sort roommates"
-                value={filters.sort}
-                onChange={(event) => setFilter("sort", event.target.value)}
-              >
-                <option value="default">Best compatibility</option>
-                <option value="name">Name</option>
-                <option value="budget">Lowest budget</option>
-                <option value="move">Earliest move-in</option>
-              </select>
-            </label>
+          <div className="filter-heading">
+            <Link className="edit-preferences" to="/app/filters">
+              Roommate Filters <Icon name="arrow" />
+            </Link>
+
+            <button className="text-button" onClick={() => setParams({})}>
+              Reset
+            </button>
           </div>
-          <p className="discovery-note">
-            Filters narrow your eligible recommendations. Scores include both
-            people’s preferences; profiles are currently limited to demo
-            roommates.
-          </p>
-          <div className="filter-chips">
-            {chips.map((chip) => (
-              <button
-                key={`${chip.key}-${chip.value}`}
-                onClick={() =>
-                  chip.value
-                    ? toggleFilter(chip.key, chip.value)
-                    : setFilter(chip.key, "")
-                }
-                aria-label={`Remove ${chip.label} filter`}
-              >
-                {chip.label}
-                <Icon name="close" />
-              </button>
-            ))}
-          </div>
-          {loading ? (
-            <div className="discovery-empty" role="status">
-              Finding your people…
-            </div>
-          ) : error ? (
-            <div className="discovery-empty">
-              <p role="alert">{error}</p>
-              <button
-                className="button primary"
-                onClick={() => setAttempt(attempt + 1)}
-              >
-                Try again
-              </button>
-            </div>
-          ) : (
-            <RecommendationResults
-              recommendations={recommendations}
-              results={results}
-              search={params.toString()}
-              resetFilters={() => setParams({})}
-            />
-          )}
-        </main>
+        </FilterMenu>
+        <label className="sort-label">
+          <span>Sort by</span>
+          <select
+            aria-label="Sort roommates"
+            value={filters.sort}
+            onChange={(event) => setFilter("sort", event.target.value)}
+          >
+            <option value="default">Best match</option>
+            <option value="name">Name</option>
+            <option value="budget">Lowest budget</option>
+            <option value="move">Earliest move-in</option>
+          </select>
+        </label>
       </div>
-    </>
+      <div className="filter-chips">
+        {chips.map((chip) => (
+          <button
+            key={`${chip.key}-${chip.value}`}
+            onClick={() =>
+              chip.value
+                ? toggleFilter(chip.key, chip.value)
+                : setFilter(chip.key, "")
+            }
+            aria-label={`Remove ${chip.label} filter`}
+          >
+            {chip.label}
+            <Icon name="close" />
+          </button>
+        ))}
+      </div>
+      {loading ? (
+        <div className="discovery-empty" role="status">
+          Finding your people…
+        </div>
+      ) : error ? (
+        <div className="discovery-empty">
+          <p role="alert">{error}</p>
+          <button
+            className="button primary"
+            onClick={() => setAttempt(attempt + 1)}
+          >
+            Try again
+          </button>
+        </div>
+      ) : (
+        <RecommendationResults
+          recommendations={recommendations}
+          results={results}
+          search={params.toString()}
+          resetFilters={() => setParams({})}
+          viewerId={auth.user!.id}
+        />
+      )}
+    </main>
+  );
+}
+
+/** Keep focus and outside-click dismissal local to each filter dropdown. */
+function FilterMenu({
+  label,
+  icon,
+  children,
+}: {
+  label: string;
+  icon?: "pin" | "money" | "home";
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    /** Close when moving to another control, including by keyboard. */
+    function dismiss(event: Event) {
+      if (!menu.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, [open]);
+  return (
+    <div
+      ref={menu}
+      className="filter-menu"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          setOpen(false);
+          menu.current?.querySelector("button")?.focus();
+        }
+      }}
+    >
+      <button
+        aria-expanded={open}
+        className={icon ? "filter-select" : "button primary"}
+        onClick={() => setOpen(!open)}
+      >
+        {icon ? (
+          <Icon name={icon} />
+        ) : (
+          <span className="icon adjustments" aria-hidden="true" />
+        )}
+        <span title={label}>{label}</span>
+        {icon && <Icon name="chevronDown" />}
+      </button>
+      {open && <div className="filter-panel">{children}</div>}
+    </div>
   );
 }
 
@@ -310,17 +378,16 @@ export function RecommendationResults({
   results,
   search,
   resetFilters,
+  viewerId,
 }: {
   recommendations: Recommendation[];
   results: Recommendation[];
   search: string;
   resetFilters: () => void;
+  viewerId: number;
 }) {
   return (
     <>
-      <p className="result-count" role="status">
-        Showing {results.length} of {recommendations.length} recommendations
-      </p>
       {!results.length && (
         <div className="discovery-empty">
           <Icon name="search" />
@@ -339,70 +406,20 @@ export function RecommendationResults({
               Clear filters
             </button>
           ) : (
-            <Link className="button primary" to="/setup">
+            <Link className="button primary" to="/app/filters">
               Edit preferences
             </Link>
           )}
         </div>
       )}
       <div className="roommate-grid">
-        {results.map(({ roommate, mutual_score }) => (
-          <article className="discovery-card" key={roommate.id}>
-            <Link
-              className="roommate-photo"
-              to={`/app/roommates/${roommate.id}${search ? `?${search}` : ""}`}
-              aria-label={`View ${roommate.full_name}'s profile`}
-            >
-              <img
-                src={roommate.photo_url}
-                alt={`Placeholder portrait for ${roommate.full_name}`}
-              />
-              <span className="demo-badge">Demo profile</span>
-            </Link>
-            <div className="roommate-body">
-              <p className="compatibility-score">
-                {Math.round(mutual_score)}% compatible
-              </p>
-              <h2>
-                <Link
-                  to={`/app/roommates/${roommate.id}${search ? `?${search}` : ""}`}
-                >
-                  {roommate.full_name}, {roommate.age}
-                </Link>
-              </h2>
-              <p className="roommate-occupation">{roommate.occupation}</p>
-              <div className="roommate-facts">
-                <span>
-                  <Icon name="pin" />
-                  {roommate.housing?.city} · {roommate.housing?.neighborhood}
-                </span>
-                <span>
-                  <Icon name="money" />
-                  {budgetLabel(roommate)} / mo
-                </span>
-              </div>
-              <p className="roommate-routine">
-                {["sleep_schedule", "cleanliness", "roommate_dynamic"]
-                  .map((key) => lifestyleLabel(key, roommate.lifestyle[key]))
-                  .join(" · ")}
-              </p>
-              <div className="roommate-tags">
-                <span>
-                  {lifestyleLabel("smoking", roommate.lifestyle.smoking)}
-                </span>
-                <span>{lifestyleLabel("pets", roommate.lifestyle.pets)}</span>
-                <span>
-                  Move-in {moveInLabel(roommate.housing?.move_in_date)}
-                </span>
-              </div>
-              <Link
-                className="button profile-link"
-                to={`/app/roommates/${roommate.id}${search ? `?${search}` : ""}`}
-              >
-                View profile <Icon name="arrow" />
-              </Link>
-            </div>
-          </article>
+        {results.map((item) => (
+          <RecommendationCard
+            key={viewerId + ":" + item.roommate.id}
+            item={item}
+            viewerId={viewerId}
+            search={search}
+          />
         ))}
       </div>
     </>

@@ -9,7 +9,7 @@ Local copies of Unsplash images, used only as illustrative profile photos:
 Names and portraits represent fictional demo profiles, not the people pictured.
 Recommendation scores are calculated from the stored questionnaire answers.
 
-Discovery demo portraits: `priya.jpg` reuses the avatar source above; `elena.jpg` uses https://images.unsplash.com/photo-1524504388940-b1c1722653e1. All discovery identities are fictional and are labelled as demo profiles.
+Discovery demo portraits: `priya.jpg` reuses the avatar source above; `elena.jpg` uses https://images.unsplash.com/photo-1524504388940-b1c1722653e1. Only demo profiles get automatic portraits. Registered accounts without an upload use the neutral silhouette.svg icon.
 
 The six San Francisco recommendation fixtures each use a distinct portrait:
 

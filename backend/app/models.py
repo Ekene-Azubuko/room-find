@@ -87,3 +87,85 @@ def lock_user(user_id):
     """Serialize account edits and refresh identity-map data after acquiring the lock."""
     return db.session.execute(db.select(User).where(User.id == user_id).with_for_update()
                               .execution_options(populate_existing=True)).scalar_one()
+
+
+class Connection(db.Model):
+    """Track one request attempt while preventing duplicate active unordered pairs."""
+
+    __tablename__ = "connections"
+    __table_args__ = (
+        db.CheckConstraint("sender_id <> recipient_id", name="connection_not_self"),
+        db.CheckConstraint("status IN ('pending', 'accepted', 'declined', 'withdrawn')", name="connection_status"),
+        db.Index("connection_active_pair", db.func.least(db.column("sender_id"), db.column("recipient_id")),
+                 db.func.greatest(db.column("sender_id"), db.column("recipient_id")), unique=True,
+                 postgresql_where=db.text("status IN ('pending', 'accepted')")),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    sender_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    recipient_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    status = db.Column(db.String(20), nullable=False, default="pending")
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now, server_default=db.func.now())
+    updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now,
+                           onupdate=utc_now, server_default=db.func.now())
+    notification_read_at = db.Column(db.DateTime(timezone=True))
+    sender = db.relationship("User", foreign_keys=[sender_id])
+    recipient = db.relationship("User", foreign_keys=[recipient_id])
+    conversation = db.relationship("Conversation", back_populates="connection", uselist=False)
+
+
+class ProfileSnapshot(db.Model):
+    """Retain immutable matching answers reusable across directional action events."""
+
+    __tablename__ = "profile_snapshots"
+    __table_args__ = (db.UniqueConstraint("user_id", "digest", name="snapshot_user_digest"),)
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    digest = db.Column(db.String(64), nullable=False)
+    answers = db.Column(db.JSON, nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now, server_default=db.func.now())
+
+
+class ConnectionEvent(db.Model):
+    """Preserve directional request history without collecting message content."""
+
+    __tablename__ = "connection_events"
+    __table_args__ = (
+        db.CheckConstraint("action IN ('requested', 'accepted', 'declined', 'withdrawn')", name="connection_event_action"),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    connection_id = db.Column(db.Integer, db.ForeignKey("connections.id"), nullable=False, index=True)
+    actor_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    candidate_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    action = db.Column(db.String(20), nullable=False)
+    automatic = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    actor_snapshot_id = db.Column(db.Integer, db.ForeignKey("profile_snapshots.id"), nullable=False)
+    candidate_snapshot_id = db.Column(db.Integer, db.ForeignKey("profile_snapshots.id"), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now, server_default=db.func.now())
+
+
+class Conversation(db.Model):
+    """Give each accepted connection a single private direct-message thread."""
+
+    __tablename__ = "conversations"
+    id = db.Column(db.Integer, primary_key=True)
+    connection_id = db.Column(db.Integer, db.ForeignKey("connections.id"), nullable=False, unique=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now, server_default=db.func.now())
+    connection = db.relationship("Connection", back_populates="conversation")
+
+
+class Message(db.Model):
+    """Store conversation text and the recipient's read timestamp separately from behavior events."""
+
+    __tablename__ = "messages"
+    __table_args__ = (
+        db.CheckConstraint("char_length(btrim(content)) > 0 AND char_length(content) <= 5000", name="message_content_length"),
+        db.Index("message_conversation_cursor", "conversation_id", "id"),
+        db.Index("message_unread", "conversation_id", postgresql_where=db.text("read_at IS NULL")),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    conversation_id = db.Column(db.Integer, db.ForeignKey("conversations.id"), nullable=False)
+    sender_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    content = db.Column(db.Text, nullable=False)
+    sent_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now, server_default=db.func.now())
+    read_at = db.Column(db.DateTime(timezone=True))
+    notification_read_at = db.Column(db.DateTime(timezone=True))

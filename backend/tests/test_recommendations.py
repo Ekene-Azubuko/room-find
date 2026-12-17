@@ -46,7 +46,7 @@ def test_saved_answers_rank_visible_candidates(app, authenticated_client):
     results = response.json["recommendations"]
     assert [item["roommate"]["id"] for item in results] == ids
     assert [item["mutual_score"] for item in results] == [100, 100, 0]
-    assert len(queries) <= 4  # Identity, users, housing rows, lifestyle rows.
+    assert len(queries) <= 6  # Identity, profiles and batched relationships/conversations.
     for item in results:
         assert not {"email", "password_hash", "photo"} & item["roommate"].keys()
         assert item["viewer_to_candidate"]["assessed_flexible_count"] == 1
