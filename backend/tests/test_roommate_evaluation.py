@@ -15,7 +15,7 @@ from evaluate_roommates import (argument_parser, call_model, parse_attempt, prep
 from evaluation_report import write_report
 from app.extensions import db
 from app.models import User
-from app.routes import matching_answers, roommate_query
+from app.routes import VISIBLE_DEMO_KEYS, matching_answers
 from test_recommendation_fixtures import viewer
 
 
@@ -200,7 +200,7 @@ def test_evaluation_matches_authenticated_endpoint(app, viewer, scenario):
     baseline, candidates = load_profiles()
     effective = scenario_viewer(baseline, SCENARIOS[scenario])
     with app.app_context():
-        seeded = db.session.execute(roommate_query().order_by(User.id)).scalars().all()
+        seeded = db.session.scalars(db.select(User).where(User.demo_key.in_(VISIBLE_DEMO_KEYS))).all()
         assert {user.demo_key: matching_answers(user) for user in seeded} == {
             person["key"]: person["answers"] for person in candidates}
         account = db.session.execute(db.select(User).filter_by(email="alex@example.com")).scalar_one()

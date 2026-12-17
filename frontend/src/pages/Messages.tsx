@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useApi } from "../api/ApiContext";
 import { useAuth } from "../api/AuthContext";
 import { ApiError, type Conversation, type Message } from "../api/client";
-import { DiscoverHeader } from "../components/DiscoverHeader";
 import { Icon } from "../components/Icon";
 import { mergeMessages, messageTime, MESSAGE_POLL_MS } from "./messaging";
 
@@ -244,7 +243,7 @@ export function Messages() {
     void poll();
     return () => { active = false; clearTimeout(timer); };
   }, [api, refresh]);
-  return <><DiscoverHeader /><main className={`messages-page ${selectedId ? "has-thread" : ""}`}>
+  return <><main className={`messages-page ${selectedId ? "has-thread" : ""}`}>
     <div className="messages-layout">
       <aside className="conversation-sidebar" aria-label="Your conversations">
         <div className="messages-title"><p className="discovery-eyebrow">KEEP IN TOUCH</p><h1>Messages</h1><p>A good home starts with a conversation.</p></div>

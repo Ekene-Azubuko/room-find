@@ -56,6 +56,7 @@ export type Relationship = {
   conversation_id: number | null;
 };
 export type Connection = {
+  notification_unread?: boolean;
   id: number;
   sender_id: number;
   recipient_id: number;
@@ -66,6 +67,9 @@ export type Connection = {
   relationship: Relationship;
 };
 export type ConnectionLists = { incoming: Connection[]; outgoing: Connection[]; accepted: Connection[] };
+export type ActivityFeed = ConnectionLists & {
+  messages: (Message & { notification_unread: boolean })[];
+};
 export type RoommateDetails = {
   roommate: Roommate;
   relationship: Relationship;
@@ -189,6 +193,11 @@ export function createApiClient() {
       request<RoommateDetails>(`/roommates/${encodeURIComponent(id)}`),
     /** Read incoming, outgoing and accepted relationships. */
     connections: () => request<ConnectionLists>("/connections"),
+    /** Include the latest incoming preview per conversation. */
+    activity: () => request<ActivityFeed>("/connections?activity=1"),
+    /** Acknowledge only notifications included in the current snapshot. */
+    readActivity: (ids: { incoming: number[]; accepted: number[]; messages: number[] }) =>
+      request<{ ok: boolean }>("/connections/read", "POST", ids),
     /** Request a connection as the signed-in user. */
     sendConnection: (recipient_id: number) => request<{ connection: Connection }>("/connections", "POST", { recipient_id }),
     /** Apply a server-authorized transition to a pending request. */

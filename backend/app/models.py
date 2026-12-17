@@ -107,6 +107,7 @@ class Connection(db.Model):
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now, server_default=db.func.now())
     updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now,
                            onupdate=utc_now, server_default=db.func.now())
+    notification_read_at = db.Column(db.DateTime(timezone=True))
     sender = db.relationship("User", foreign_keys=[sender_id])
     recipient = db.relationship("User", foreign_keys=[recipient_id])
     conversation = db.relationship("Conversation", back_populates="connection", uselist=False)
@@ -167,3 +168,4 @@ class Message(db.Model):
     content = db.Column(db.Text, nullable=False)
     sent_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now, server_default=db.func.now())
     read_at = db.Column(db.DateTime(timezone=True))
+    notification_read_at = db.Column(db.DateTime(timezone=True))

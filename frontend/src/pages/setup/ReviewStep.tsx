@@ -2,7 +2,7 @@ import type { Housing } from "../../api/client";
 import { Icon } from "../../components/Icon";
 import type { Detail, ProfileDraft } from "./options";
 
-/** Group the saved preferences and provide links back to their editing steps. */
+/** Group the saved personal answers and provide links back to their editing steps. */
 export function ReviewStep({
   details,
   profile,
@@ -18,60 +18,35 @@ export function ReviewStep({
 }) {
   return (
     <>
-      <div className="review-columns">
-        {[true, false].map((required) => (
-          <section
-            className={`surface review-card ${required ? "" : "flexible-card"}`}
-            key={String(required)}
-          >
-            <div className="review-title">
-              <div>
-                <span className="review-badge">
-                  {required
-                    ? "HARD REQUIREMENTS"
-                    : "ANSWERS & FLEXIBLE PREFERENCES"}
-                </span>
-                <h2>
-                  {required
-                    ? "Your non-negotiables"
-                    : "Your habits and preferences"}
-                </h2>
-              </div>
-              <span>
-                {
-                  details.filter((detail) => detail.required === required)
-                    .length
-                }{" "}
-                items
-              </span>
-            </div>
+      <section className="surface review-card">
+        <div className="review-title">
+          <div>
+            <span className="review-badge">YOUR ANSWERS</span>
+            <h2>Your profile and housing</h2>
+          </div>
+          <span>{details.length} items</span>
+        </div>
+        {details.map((detail) => (
+          <div className="review-item" key={detail.label}>
+            <span className="review-item-icon">
+              <Icon name="sparkles" />
+            </span>
             <div>
-              {details
-                .filter((detail) => detail.required === required)
-                .map((detail) => (
-                  <div className="review-item" key={detail.label}>
-                    <span className="review-item-icon">
-                      <Icon name={required ? "check" : "sparkles"} />
-                    </span>
-                    <div>
-                      <span>{detail.label}</span>
-                      <strong>{detail.value}</strong>
-                    </div>
-                    <button
-                      type="button"
-                      className="edit-button"
-                      aria-label={`Edit ${detail.label}`}
-                      onClick={() => goToStep(detail.step)}
-                    >
-                      <Icon name="edit" />
-                      Edit
-                    </button>
-                  </div>
-                ))}
+              <span>{detail.label}</span>
+              <strong>{detail.value}</strong>
             </div>
-          </section>
+            <button
+              type="button"
+              className="edit-button"
+              aria-label={`Edit ${detail.label}`}
+              onClick={() => goToStep(detail.step)}
+            >
+              <Icon name="edit" />
+              Edit
+            </button>
+          </div>
         ))}
-      </div>
+      </section>
       <section className="surface profile-summary">
         <img src={photoUrl} alt="Your profile" />
         <div>

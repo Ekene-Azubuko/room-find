@@ -127,6 +127,8 @@ def change_request(connection_id, actor_id, action):
 
 def accept_connection(connection):
     """Create the unique thread atomically with acceptance under the existing pair locks."""
+    # Acceptance creates a fresh notification for the original sender.
+    connection.notification_read_at = None
     connection.status = "accepted"
     if connection.conversation is None:
         connection.conversation = Conversation()

@@ -347,9 +347,10 @@ backend questionnaire's order, including unknown and skipped topics.
   `(user_id, question_key)`. `login_required` resolves `session["user_id"]` to
   `g.user`. The route loads the viewer and visible candidates with `selectinload`
   for both relationships, then maps them once to plain inputs for the pure matcher.
-- Visibility remains restricted to the original four demo identities and the six
-  explicitly listed recommendation fixtures, matching
-  existing discovery and detail routes. Other real accounts remain private. Only
+- Registered users can discover each other once both have completed onboarding
+  and the matcher returns a score after checking both sets of requirements.
+  Matches can view profiles, photos, and questionnaire answers. The unranked
+  roommate list also retains the full demo catalog and recommendation fixtures. Only
   other users with a nonempty matching search city are candidates. City and
   neighborhood comparison uses Unicode case folding and collapsed whitespace.
   City is always an eligibility filter, regardless of `city_is_requirement`, and
@@ -531,8 +532,7 @@ session and require the usual CSRF header on writes:
 Recommendations now include `relationship`: `unconnected`, `pending` with an
 `incoming`/`outgoing` direction, or `connected`, plus the connection ID. Profile
 and photo reads also allow the other participant in an active request or
-connection; unrelated real accounts remain private. Existing discovery remains
-restricted to the explicitly seeded profiles.
+connection, even when a later preference change removes the match.
 
 The `connections` table has an unordered partial unique index for pending and
 accepted pairs, a self-request check, and valid-status constraints. Consistent
@@ -580,8 +580,25 @@ Successful acceptance exposes a link using the newly created conversation ID;
 failed writes leave the existing request available for retry. Profile pages use
 the participant-scoped detail API and retain the existing compatibility tables
 when a score is available, so a connection remains viewable after preferences
-change. The navigation includes Connections, and its Refresh button retrieves
-requests or acceptances made in another session.
+change.
+
+Connections groups current requests, acceptances and the latest incoming message
+per conversation by local date. The page refreshes every ten seconds while visible.
+Incoming counts all pending requests even when Unread only is on. Ignore uses
+the existing decline action. Sent requests and actions you took start as read.
+
+Run the usual database upgrade before starting this version. Migration
+`a7f31d285ac9` adds nullable `notification_read_at` timestamps to connections
+and messages. An incoming request belongs to its recipient, and acceptance
+resets the marker for the original sender. Existing incoming requests and
+received acceptances start unread. Opening a conversation also clears its
+message notification once the message is read.
+
+`GET /api/connections?activity=1` includes incoming previews. The CSRF-protected
+`POST /api/connections/read` takes arrays of notification IDs grouped by
+`incoming`, `accepted` and `messages`. Mark all uses the whole loaded feed
+across tabs. Only the current recipient’s matching IDs are updated. This leaves
+newer activity, chat receipts, connection timestamps and history intact.
 
 The `/app/messages` and `/app/messages/<conversation-id>` pages provide a
 responsive conversation list and private message view. Summaries and the open
@@ -605,3 +622,38 @@ messages, unauthorized access, and desktop/mobile layouts. Seeded accounts'
 normal login restriction remains intact; no test login bypass was added to the
 application. Automated checks are `python -m pytest` in the configured test
 backend and `npm test` / `npm run build` in `frontend`.
+
+## Profile questionnaire and Roommate Filters
+
+`/setup` keeps the Your profile, Housing, Lifestyle, and Review sections.
+Select an answer row to edit it; Save answer persists that field immediately.
+Cancel or Escape discards the editor draft and returns focus to its row.
+On mobile, the editor occupies the screen and keeps keyboard focus inside it.
+
+`/app/filters` groups the saved housing and roommate expectations under Housing
+and Lifestyle. It reads and writes the same preferences as Profile. Priority
+controls appear inside the editor after a valid restrictive preference is chosen;
+Save preference saves the answer and priority together. Cleared lifestyle answers
+and No preference keep their existing non-required meaning. Personal habits remain
+independent of roommate expectations. Profile does not expose priority controls.
+The discovery sidebar still provides the existing URL-based browsing filters.
+
+This redesign uses the existing API endpoints, answer options, input types, and
+matching engine. No database migration or additional dependency is required.
+
+Profile setup advances with **Next** through Your profile, Housing, and Lifestyle;
+**Find my matches** appears on Review. The account menu uses your uploaded photo
+(with a person icon when none is available), and saving a photo updates it immediately.
+Questionnaire icons distinguish personal details and lifestyle topics.
+
+Public entry pages wait for the cookie session check on refresh. Signed-in visitors
+to the landing, login, or registration page return to Discover, including on browser
+back navigation. Pages restored from the browser cache recheck the session; connection
+failures show a retry action instead of asking for credentials.
+
+Personal Lifestyle and its Review list show only your own answers, once per topic.
+Roommate Filters shows only the corresponding roommate preferences, with direct
+questions and a section introduction. Existing question keys (including the existing
+roommate dynamic topic), answer choices, saved data, requirements, and matching
+calculations are unchanged. Required roommate answers still need to be completed
+in Roommate Filters before onboarding can finish.

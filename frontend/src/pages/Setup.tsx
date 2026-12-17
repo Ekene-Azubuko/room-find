@@ -1,72 +1,115 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type FormEvent,
-} from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useApi } from "../api/ApiContext";
 import { useAuth } from "../api/AuthContext";
-import { ApiError, type Answer, type Housing } from "../api/client";
-import { Header } from "../components/Header";
-import { Icon } from "../components/Icon";
+import {
+  ApiError,
+  type Answer,
+  type Housing,
+  type Profile,
+} from "../api/client";
+import { Icon, type IconName } from "../components/Icon";
+import { QuestionList, type QuestionRow } from "../components/QuestionList";
+import { Requirement, Scale } from "../components/PreferenceControls";
+import { ReviewStep } from "./setup/ReviewStep";
 import {
   steps,
   titles,
-  descriptions,
   answerLabel,
-  questionTitles,
-  initialHousing,
+  editedAnswer,
+  validBudgetAmount,
+  cleanlinessValues,
   initialChoices,
+  initialHousing,
+  questionOptions,
+  questionTitles,
+  roommateQuestionTitles,
   type Question,
-  type Detail,
-  type ProfileDraft,
 } from "./setup/options";
-import { ProfileStep } from "./setup/ProfileStep";
-import { HousingStep } from "./setup/HousingStep";
-import { LifestyleStep } from "./setup/LifestyleStep";
-import { ReviewStep } from "./setup/ReviewStep";
 
-/** Guide account owners through four persisted profile-setup steps. */
-export function Setup() {
+const personalLabels = {
+  full_name: "Full name",
+  age: "Age",
+  life_stage: "I’m currently a",
+  occupation: "Occupation or school",
+  city: "Where are you looking?",
+  bio: "A little about you",
+};
+const questionIcons: Record<string, IconName> = {
+  full_name: "person",
+  age: "birthday",
+  life_stage: "graduation",
+  occupation: "briefcase",
+  bio: "text",
+  cleanliness: "sparkles",
+  noise: "volume",
+  sleep_schedule: "moon",
+  pets: "paw",
+  roommate_dynamic: "people",
+  smoking: "smoking",
+  daytime_visitors: "sun",
+  overnight_guests: "bed",
+  neighborhood: "pin",
+  budget: "money",
+  move: "calendar",
+  city: "pin",
+};
+const categories = ["profile", "housing", "lifestyle", "review"];
+
+const housingLabels = {
+  neighborhood: "Preferred neighborhood",
+  budget: "Monthly budget",
+  move: "Move-in & length of stay",
+};
+
+/** Edit saved profile answers or shared roommate preferences one question at a time. */
+export function Setup({ filters = false }: { filters?: boolean }) {
   const api = useApi();
   const auth = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const step = Math.min(
-    4,
-    Math.max(1, Math.trunc(Number(params.get("step"))) || 1),
-  );
-  const heading = useRef<HTMLHeadingElement>(null);
+  const requestedCategory =
+    params.get("category") ||
+    (params.get("step") === "4"
+      ? "review"
+      : params.get("step") === "2"
+        ? "housing"
+        : params.get("step") === "3"
+          ? "lifestyle"
+          : filters
+            ? "housing"
+            : "profile");
+  const category = categories.includes(requestedCategory)
+    ? requestedCategory
+    : "profile";
+  const step = categories.indexOf(category) + 1;
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [housing, setHousing] = useState<Housing>(initialHousing);
+  const [answers, setAnswers] = useState<Answer[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [profile, setProfile] = useState<ProfileDraft>({
-    full_name: "",
-    age: "",
-    life_stage: "",
-    occupation: "",
-    bio: "",
-  });
-  const [housing, setHousing] = useState<Housing>(initialHousing);
-  const [choices, setChoices] = useState(initialChoices);
-  const [expectations, setExpectations] = useState(initialChoices);
-  const [requirements, setRequirements] = useState<Record<Question, boolean>>({
-    cleanliness: false,
-    noise: false,
-    sleep_schedule: false,
-    pets: false,
-    roommate_dynamic: false,
-    smoking: false,
-    daytime_visitors: false,
-    overnight_guests: false,
-  });
-  const [photoUrl, setPhotoUrl] = useState("/images/avatar.jpg");
+  const [open, setOpen] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [priority, setPriority] = useState(false);
+  const editorCategory = filters
+    ? open?.includes(":")
+      ? "lifestyle"
+      : "housing"
+    : category;
   const [photo, setPhoto] = useState<File | null>(null);
 
-  /** Restore existing answers without replacing saved values with sample people. */
+  /** Surface failures while sending expired sessions to sign in. */
+  function failure(error: unknown) {
+    if (error instanceof ApiError && error.status === 401) {
+      auth.setUser(null);
+      navigate("/login", { replace: true });
+    } else
+      setError(
+        error instanceof Error ? error.message : "Unable to save your answer.",
+      );
+  }
+  /** Read the same persisted fields for Profile and Roommate Filters. */
   async function load() {
     setLoading(true);
     setError("");
@@ -76,33 +119,11 @@ export function Setup() {
         api.housing(),
         api.lifestyle(),
       ]);
-      const p = person.profile;
-      setProfile({
-        full_name: p.full_name || "",
-        age: p.age?.toString() || "",
-        life_stage: p.life_stage || "",
-        occupation: p.occupation || "",
-        bio: p.bio || "",
-      });
-      if (p.photo_url) setPhotoUrl(p.photo_url);
-      if (home.housing) setHousing({ ...initialHousing, ...home.housing });
-      const savedChoices = { ...initialChoices };
-      const savedExpectations = { ...initialChoices };
-      const savedRequirements = { ...requirements };
-      for (const answer of lifestyle.answers) {
-        if (answer.question_key in initialChoices) {
-          const key = answer.question_key as Question;
-          savedChoices[key] = answer.own_answer || "";
-          savedExpectations[key] = answer.roommate_answer || "";
-          savedRequirements[key] = answer.is_requirement;
-        }
-      }
-      setChoices(savedChoices);
-      setExpectations(savedExpectations);
-      setRequirements(savedRequirements);
-      setLoaded(true);
+      setProfile(person.profile);
+      setHousing({ ...initialHousing, ...home.housing });
+      setAnswers(lifestyle.answers);
     } catch (error) {
-      handleError(error);
+      failure(error);
     } finally {
       setLoading(false);
     }
@@ -111,301 +132,647 @@ export function Setup() {
     void load();
   }, [api]);
   useEffect(() => {
-    if (!photo) return;
-    const url = URL.createObjectURL(photo);
-    setPhotoUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [photo]);
-  useEffect(() => {
-    window.scrollTo(0, 0);
-    heading.current?.focus();
-  }, [step]);
-
-  /** Show write failures and route expired sessions back to login. */
-  function handleError(error: unknown) {
-    if (error instanceof ApiError && error.status === 401) {
-      auth.setUser(null);
-      navigate("/login", { replace: true });
-    } else
-      setError(
-        error instanceof Error
-          ? error.message
-          : "Unable to save your answers. Please try again.",
-      );
-  }
-  /** Update a profile field while retaining the rest of the draft. */
-  function updateProfile(key: keyof typeof profile, value: string) {
-    setProfile((previous) => ({ ...previous, [key]: value }));
-  }
-  /** Update one housing answer without replacing unrelated fields. */
-  function updateHousing<K extends keyof Housing>(key: K, value: Housing[K]) {
-    setHousing((previous) => ({ ...previous, [key]: value }));
-  }
-  /** Update one lifestyle choice. */
-  function updateChoice(key: Question, value: string) {
-    setChoices((previous) => ({ ...previous, [key]: value }));
-  }
-  /** Update only the expectation and clear importance when no limit remains. */
-  function updateExpectation(key: Question, value: string) {
-    setExpectations((previous) => ({ ...previous, [key]: value }));
-    if (!value || value === "no_preference") updateRequirement(key, false);
-  }
-  /** Update the selected preference's importance. */
-  function updateRequirement(key: Question, value: boolean) {
-    setRequirements((previous) => ({ ...previous, [key]: value }));
-  }
-  /** Validate the chosen upload before displaying its local preview. */
-  function choosePhoto(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    if (
-      !["image/jpeg", "image/png"].includes(file.type) ||
-      file.size > 5 * 1024 * 1024
-    ) {
-      setError("Choose a JPG or PNG photo, 5 MB or smaller.");
-      event.target.value = "";
-      return;
-    }
+    // Browser back/forward can change sections while an editor has an unsaved draft.
+    setOpen(null);
     setError("");
-    setPhoto(file);
-  }
-  /** Map the shared-home controls to the API's own and preferred-roommate answers. */
-  function answer(key: Question): Answer {
-    const value = choices[key];
-    return {
-      question_key: key,
-      own_answer: value || null,
-      roommate_answer: expectations[key] || null,
-      is_requirement:
-        !!expectations[key] &&
-        expectations[key] !== "no_preference" &&
-        requirements[key],
-    };
-  }
-  /** Save the current step before advancing, retaining the draft after a failed write. */
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-    setBusy(true);
-    try {
-      if (step === 1) {
-        await api.saveProfile({
-          ...profile,
-          full_name: profile.full_name.trim(),
-          age: profile.age ? Number(profile.age) : null,
-          life_stage: profile.life_stage || null,
-          occupation: profile.occupation || null,
-        });
-        await api.saveHousing({ city: housing.city?.trim() || null });
-        if (photo) {
-          await api.uploadPhoto(photo);
-          setPhoto(null);
-          setPhotoUrl(`/api/profile/photo?v=${Date.now()}`);
-        }
-      } else if (step === 2) {
-        if (Number(housing.budget_min) > Number(housing.budget_max))
-          throw new Error(
-            "Your minimum budget must not exceed your maximum budget.",
-          );
-        // Pick editable fields explicitly; GET also includes a read-only updated_at value.
-        await api.saveHousing({
-          city: housing.city,
-          neighborhood: housing.neighborhood?.trim() || null,
-          budget_min: housing.budget_min,
-          budget_max: housing.budget_max,
-          move_in_date: housing.move_in_date,
-          lease_months: housing.lease_months,
-          city_is_requirement: housing.city_is_requirement,
-          neighborhood_is_requirement: housing.neighborhood_is_requirement,
-          budget_is_requirement: housing.budget_is_requirement,
-          move_in_is_requirement: housing.move_in_is_requirement,
-          lease_is_requirement: housing.lease_is_requirement,
-        });
-      } else if (step === 3) {
-        // Writes are sequential because each CSRF response can update the session cookie.
-        for (const key of Object.keys(initialChoices) as Question[])
-          await api.saveAnswer(answer(key));
-      } else {
-        await api.complete();
-        navigate("/app", { replace: true });
-        return;
+  }, [category]);
+  /** Find a saved pair without inferring expectations from personal habits. */
+  function answer(key: string) {
+    return (
+      answers.find((item) => item.question_key === key) || {
+        question_key: key,
+        own_answer: null,
+        roommate_answer: null,
+        is_requirement: false,
       }
-      setParams({ step: String(step + 1) });
+    );
+  }
+  /** Start an isolated draft so cancellation never changes saved answers. */
+  function edit(id: string) {
+    setError("");
+    setPhoto(null);
+    if (id.includes(":")) {
+      const [key, side] = id.split(":");
+      const saved = answer(key);
+      setDraft({
+        value:
+          (side === "own" ? saved.own_answer : saved.roommate_answer) || "",
+      });
+      setPriority(saved.is_requirement);
+    } else if (filters || category === "housing") {
+      setDraft(
+        Object.fromEntries(
+          Object.entries(housing).map(([key, value]) => [
+            key,
+            value == null ? "" : String(value),
+          ]),
+        ),
+      );
+      setPriority(
+        id === "budget"
+          ? housing.budget_is_requirement
+          : housing.neighborhood_is_requirement,
+      );
+    } else
+      setDraft({
+        value: String(
+          id === "city"
+            ? housing.city || ""
+            : (profile?.[id as keyof Profile] ?? ""),
+        ),
+      });
+    setOpen(id);
+  }
+  /** Update one local editor value. */
+  function change(key: string, value: string) {
+    setDraft((current) => ({ ...current, [key]: value }));
+  }
+  /** Discard the editor draft and return focus to its row. */
+  function close() {
+    setOpen(null);
+    setError("");
+    setPhoto(null);
+  }
+  /** Persist only the edited field and its existing paired data. */
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!open) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (editorCategory === "lifestyle") {
+        const [key, side] = open.split(":");
+        const saved = answer(key);
+        const next = editedAnswer(
+          saved,
+          side,
+          draft.value,
+          filters ? priority : saved.is_requirement,
+        );
+        await api.saveAnswer(next);
+        setAnswers((current) => [
+          ...current.filter((item) => item.question_key !== key),
+          next,
+        ]);
+      } else if (editorCategory === "housing") {
+        let patch: Partial<Housing>;
+        if (open === "budget") {
+          if (Number(draft.budget_min) > Number(draft.budget_max))
+            throw new Error(
+              "Your minimum budget must not exceed your maximum budget.",
+            );
+          patch = {
+            budget_min: draft.budget_min,
+            budget_max: draft.budget_max,
+            ...(filters ? { budget_is_requirement: priority } : {}),
+          };
+        } else if (open === "move")
+          patch = {
+            move_in_date: draft.move_in_date,
+            lease_months: Number(draft.lease_months || 12),
+            ...(filters
+              ? {
+                  move_in_is_requirement:
+                    draft.move_in_is_requirement === "true",
+                  lease_is_requirement: draft.lease_is_requirement === "true",
+                }
+              : {}),
+          };
+        else
+          patch = {
+            neighborhood: draft.neighborhood.trim() || null,
+            ...(filters ? { neighborhood_is_requirement: priority } : {}),
+          };
+        await api.saveHousing(patch);
+        setHousing((current) => ({ ...current, ...patch }));
+      } else if (open === "photo") {
+        if (photo) {
+          const result = await api.uploadPhoto(photo);
+          const photoUrl = `/api/profile/photo?v=${Date.now()}`;
+          setProfile({ ...result.profile, photo_url: photoUrl });
+          auth.setPhotoUrl(photoUrl);
+        }
+      } else if (open === "city") {
+        const city = draft.value.trim() || null;
+        await api.saveHousing({ city });
+        setHousing((current) => ({ ...current, city }));
+      } else {
+        const value =
+          open === "age"
+            ? Number(draft.value)
+            : open === "full_name"
+              ? draft.value.trim()
+              : draft.value;
+        await api.saveProfile({ [open]: value });
+        setProfile((current) =>
+          current ? { ...current, [open]: value } : current,
+        );
+      }
+      close();
     } catch (error) {
-      handleError(error);
+      failure(error);
     } finally {
       setBusy(false);
     }
   }
-  /** Navigate to a previous step while keeping in-memory drafts. */
-  function goToStep(next: number) {
+  /** Complete onboarding using the existing server validation. */
+  async function complete() {
+    setBusy(true);
     setError("");
-    setParams({ step: String(next) });
+    try {
+      if (
+        !profile?.full_name?.trim() ||
+        !profile.age ||
+        !profile.life_stage ||
+        !profile.occupation ||
+        !housing.city ||
+        !housing.neighborhood
+      )
+        throw new Error(
+          "Please finish your required profile and housing answers before finding matches.",
+        );
+      await api.complete();
+      navigate("/app");
+    } catch (error) {
+      failure(error);
+    } finally {
+      setBusy(false);
+    }
   }
 
-  const money = new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
+  const housingRows: QuestionRow[] = Object.entries(housingLabels).map(
+    ([id, label]) => ({
+      id,
+      label,
+      group: "Housing",
+      icon: questionIcons[id],
+      answer:
+        id === "budget"
+          ? housing.budget_min != null &&
+            housing.budget_min !== "" &&
+            housing.budget_max != null &&
+            housing.budget_max !== ""
+            ? `$${housing.budget_min}–$${housing.budget_max}`
+            : ""
+          : id === "move"
+            ? `${housing.move_in_date || "Add move-in date"} · ${housing.lease_months || 12} months`
+            : housing.neighborhood || "",
+    }),
+  );
+  const lifestyleRows: QuestionRow[] = (
+    Object.keys(initialChoices) as Question[]
+  ).map((key) => {
+    const side = filters ? "roommate" : "own";
+    const value = filters ? answer(key).roommate_answer : answer(key).own_answer;
+    return {
+      id: `${key}:${side}`,
+      group: "Lifestyle",
+      icon: questionIcons[key],
+      label: filters ? roommateQuestionTitles[key] : questionTitles[key],
+      answer: value ? answerLabel(key, value, filters) : "",
+    };
   });
-  const details: Detail[] = [
-    {
-      label: "Neighborhood",
-      value: housing.neighborhood || housing.city || "Not provided",
-      required: housing.neighborhood_is_requirement,
-      step: 2,
-    },
-    {
-      label: "Monthly budget",
-      value:
-        housing.budget_min && housing.budget_max
-          ? `${money.format(Number(housing.budget_min))}–${money.format(Number(housing.budget_max))}`
-          : "Not provided",
-      required: housing.budget_is_requirement,
-      step: 2,
-    },
-    {
-      label: "Move-in",
-      value: `${housing.move_in_date ? new Date(`${housing.move_in_date}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric" }) : "Not provided"} · ${housing.lease_months || "—"} months`,
-      required: housing.move_in_is_requirement || housing.lease_is_requirement,
-      step: 2,
-    },
-    ...(Object.keys(initialChoices) as Question[]).flatMap((key) => [
-      {
-        label: `You: ${questionTitles[key]}`,
-        value: answerLabel(key, choices[key]),
-        required: false,
-        step: 3,
-      },
-      {
-        label: `Your expectation: ${key.replaceAll("_", " ")}`,
-        value: answerLabel(key, expectations[key], true),
-        required:
-          requirements[key] &&
-          !!expectations[key] &&
-          expectations[key] !== "no_preference",
-        step: 3,
-      },
-    ]),
-  ];
-
-  return (
-    <>
-      <Header>
-        <span className="header-muted">Your answers are private</span>
-      </Header>
-      {loading ? (
-        <main className="status-page" role="status">
-          Loading your profile…
-        </main>
-      ) : !loaded ? (
-        <main className="status-page">
-          <p role="alert">{error}</p>
-          <button className="button primary" onClick={load}>
-            Try again
-          </button>
-        </main>
-      ) : (
-        <main className="setup-layout">
-          <div className="setup-progress">
-            <div className="progress-caption">
-              <span>Profile setup</span>
-              <span>{step} of 4</span>
-            </div>
-            <div
-              className="progress-track"
-              role="progressbar"
-              aria-label="Profile setup"
-              aria-valuenow={step}
-              aria-valuemin={0}
-              aria-valuemax={4}
+  const rows: QuestionRow[] = filters
+    ? [...housingRows, ...lifestyleRows]
+    : category === "housing"
+      ? housingRows
+      : category === "lifestyle"
+        ? lifestyleRows
+        : [
+            {
+              id: "photo",
+              label: "Profile photo",
+              icon: "camera",
+              answer: profile?.photo_url ? "Photo added" : "",
+            },
+            ...Object.entries(personalLabels).map(([id, label]) => ({
+              id,
+              label,
+              icon: questionIcons[id] || ("edit" as IconName),
+              answer: String(
+                id === "city"
+                  ? housing.city || ""
+                  : (profile?.[id as keyof Profile] ?? ""),
+              ),
+            })),
+          ];
+  let control: ReactNode;
+  let validPreference = false;
+  if (open && editorCategory === "lifestyle") {
+    const [rawKey, side] = open.split(":");
+    const key = rawKey as Question;
+    validPreference =
+      side === "roommate" &&
+      draft.value !== "no_preference" &&
+      questionOptions(key, true).some(([value]) => value === draft.value);
+    control = (
+      <>
+        {side === "own" && key === "cleanliness" ? (
+          <Scale
+            title="Your cleanliness habits (1–5)"
+            description="How do you usually keep shared spaces?"
+            ends={["Relaxed", "Very tidy"]}
+            value={String(cleanlinessValues.indexOf(draft.value) + 1)}
+            onChange={(value) =>
+              change("value", cleanlinessValues[Number(value) - 1])
+            }
+          />
+        ) : (
+          <label>
+            {side === "roommate" ? "Your preference" : "Your answer"}
+            <select
+              value={draft.value}
+              onChange={(event) => {
+                change("value", event.target.value);
+                if (
+                  !event.target.value ||
+                  event.target.value === "no_preference"
+                )
+                  setPriority(false);
+              }}
             >
-              <div style={{ width: `${step * 25}%` }} />
+              <option value="">Not provided</option>
+              {questionOptions(key, side === "roommate").map(
+                ([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
+        )}
+        {key === "cleanliness" && (
+          <ol>
+            {questionOptions(key).map(([value, label]) => (
+              <li key={value}>{label.replace(/^\d\. /, "")}</li>
+            ))}
+          </ol>
+        )}
+      </>
+    );
+  } else if (editorCategory === "housing") {
+    validPreference =
+      open === "budget"
+        ? validBudgetAmount(draft.budget_min) &&
+          validBudgetAmount(draft.budget_max) &&
+          Number(draft.budget_min) <= Number(draft.budget_max)
+        : !!draft.neighborhood?.trim();
+    control =
+      open === "budget" ? (
+        <>
+          <p>Your share of rent, before utilities.</p>
+          <div className="budget-fields">
+            {["budget_min", "budget_max"].map((key) => (
+              <label key={key}>
+                {key === "budget_min"
+                  ? "Minimum monthly budget"
+                  : "Maximum monthly budget"}
+                <input
+                  type="number"
+                  min={0}
+                  max={99999999.99}
+                  step="0.01"
+                  required
+                  value={draft[key]}
+                  onChange={(event) => change(key, event.target.value)}
+                />
+              </label>
+            ))}
+          </div>
+        </>
+      ) : open === "move" ? (
+        <>
+          <p>We’ll show people on a similar timeline.</p>
+          <label>
+            Move-in date
+            <input
+              type="date"
+              required
+              value={draft.move_in_date}
+              onChange={(event) => change("move_in_date", event.target.value)}
+            />
+          </label>
+          <label>
+            Length of stay
+            <select
+              value={draft.lease_months || 12}
+              onChange={(event) => change("lease_months", event.target.value)}
+            >
+              {Array.from(
+                new Set([
+                  3,
+                  6,
+                  9,
+                  12,
+                  18,
+                  24,
+                  Number(housing.lease_months || 12),
+                ]),
+              )
+                .sort((a, b) => a - b)
+                .map((months) => (
+                  <option key={months} value={months}>
+                    {months} months
+                  </option>
+                ))}
+            </select>
+          </label>
+          {filters && draft.move_in_date && (
+            <div className="editor-priority">
+              <p>How important is this preference?</p>
+              <span>Move-in date</span>
+              <Requirement
+                label="Move-in date"
+                value={draft.move_in_is_requirement === "true"}
+                onChange={(value) =>
+                  change("move_in_is_requirement", String(value))
+                }
+              />
+              <span>Length of stay</span>
+              <Requirement
+                label="Length of stay"
+                value={draft.lease_is_requirement === "true"}
+                onChange={(value) =>
+                  change("lease_is_requirement", String(value))
+                }
+              />
             </div>
-            <ol>
-              {steps.map((label, index) => (
-                <li
-                  className={index < step ? "active" : ""}
-                  aria-current={index + 1 === step ? "step" : undefined}
-                  key={label}
-                >
-                  {label}
-                </li>
-              ))}
-            </ol>
-          </div>
-          <div className="setup-heading">
-            <span className="step-label">STEP {step}</span>
-            <h1 ref={heading} tabIndex={-1}>
-              {titles[step - 1]}
-            </h1>
-            <p>{descriptions[step - 1]}</p>
-          </div>
-          <form onSubmit={submit}>
-            <fieldset disabled={busy}>
-              {step === 1 && (
-                <ProfileStep
-                  profile={profile}
-                  housing={housing}
-                  photo={photo}
-                  photoUrl={photoUrl}
-                  choosePhoto={choosePhoto}
-                  updateProfile={updateProfile}
-                  updateHousing={updateHousing}
-                />
-              )}
-              {step === 2 && (
-                <HousingStep housing={housing} updateHousing={updateHousing} />
-              )}
-              {step === 3 && (
-                <LifestyleStep
-                  expectations={expectations}
-                  updateExpectation={updateExpectation}
-                  choices={choices}
-                  requirements={requirements}
-                  updateChoice={updateChoice}
-                  updateRequirement={updateRequirement}
-                />
-              )}
-              {step === 4 && (
-                <ReviewStep
-                  details={details}
-                  profile={profile}
-                  housing={housing}
-                  photoUrl={photoUrl}
-                  goToStep={goToStep}
-                />
-              )}
-              {error && (
-                <div className="error-message setup-error" role="alert">
-                  {error}
-                </div>
-              )}
-              <div className="step-navigation">
+          )}
+        </>
+      ) : (
+        <label>
+          Where would you like to live?
+          <input
+            maxLength={200}
+            required
+            placeholder="Your preferred neighborhoods"
+            value={draft.neighborhood || ""}
+            onChange={(event) => change("neighborhood", event.target.value)}
+          />
+        </label>
+      );
+  } else if (open === "photo")
+    control = (
+      <>
+        <img
+          className="editor-avatar"
+          src={profile?.photo_url || "/images/silhouette.svg"}
+          alt="Profile photo"
+        />
+        <label>
+          Change photo
+          <input
+            type="file"
+            accept="image/jpeg,image/png"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (
+                file &&
+                (!["image/jpeg", "image/png"].includes(file.type) ||
+                  file.size > 5 * 1024 * 1024)
+              ) {
+                setError("Choose a JPG or PNG photo, 5 MB or smaller.");
+                event.target.value = "";
+                setPhoto(null);
+              } else {
+                setPhoto(file || null);
+                setError("");
+              }
+            }}
+          />
+        </label>
+        <p>JPG or PNG · Max 5 MB</p>
+      </>
+    );
+  else if (open === "life_stage")
+    control = (
+      <label>
+        I’m currently a
+        <select
+          required
+          value={draft.value}
+          onChange={(event) => change("value", event.target.value)}
+        >
+          <option value="" disabled>
+            Select an option
+          </option>
+          {[
+            "Student",
+            "Young professional",
+            "Working professional",
+            "Other",
+          ].map((value) => (
+            <option key={value}>{value}</option>
+          ))}
+        </select>
+      </label>
+    );
+  else if (open === "bio")
+    control = (
+      <label>
+        A little about you
+        <textarea
+          maxLength={240}
+          rows={3}
+          value={draft.value}
+          onChange={(event) => change("value", event.target.value)}
+          placeholder="A little about you and what makes a place feel like home…"
+        />
+        <span className="character-count">
+          {draft.value?.length || 0} / 240 characters
+        </span>
+      </label>
+    );
+  else
+    control = (
+      <label>
+        {rows.find((row) => row.id === open)?.label}
+        <input
+          name={open || undefined}
+          type={open === "age" ? "number" : "text"}
+          min={open === "age" ? 18 : undefined}
+          max={open === "age" ? 120 : undefined}
+          maxLength={100}
+          autoComplete={open === "full_name" ? "name" : undefined}
+          required
+          value={draft.value || ""}
+          onChange={(event) => change("value", event.target.value)}
+        />
+      </label>
+    );
+
+  const heading = (
+    <div className="questionnaire-heading">
+      {!filters && <p className="step-label">STEP {step} OF 4</p>}
+      <h1>{filters ? "Roommate filters" : titles[step - 1]}</h1>
+      {filters && <p>Tell us about the type of person you want to live with and what you’re looking for in a shared home.</p>}
+    </div>
+  );
+  return (
+    <div
+      className={`questionnaire-shell ${filters ? "filters-questionnaire" : "profile-questionnaire"}`}
+    >
+      <nav className="questionnaire-navigation" aria-label="Profile and filter navigation">
+        {!filters && (
+          <ol className="question-progress" aria-label="Profile sections">
+            {categories.map((name, index) => (
+              <li key={name} className={index < step - 1 ? "visited" : ""}>
                 <button
-                  className="button secondary"
                   type="button"
-                  onClick={() =>
-                    step === 1 ? navigate("/app") : goToStep(step - 1)
-                  }
+                  disabled={busy}
+                  aria-current={category === name ? "step" : undefined}
+                  onClick={() => {
+                    close();
+                    setParams({ category: name });
+                  }}
                 >
-                  <Icon name="back" />
-                  Back
+                  <span className="step-circle">
+                    {index < step - 1 ? <Icon name="check" /> : index + 1}
+                  </span>
+                  <span>{steps[index]}</span>
                 </button>
-                <button className="button primary" type="submit">
-                  {busy
-                    ? "Saving…"
-                    : step === 4
-                      ? "Find my matches"
-                      : "Continue"}
-                  <Icon name="arrow" />
+              </li>
+            ))}
+          </ol>
+        )}
+        <Link
+          className="questionnaire-switch"
+          to={filters ? "/setup" : "/app/filters"}
+        >
+          {filters ? "Your profile" : "Roommate Filters"}
+        </Link>
+      </nav>
+      <main className="questionnaire-page">
+        {loading ? (
+          <p role="status">Loading your answers…</p>
+        ) : !profile ? (
+          <>
+            <p role="alert">{error}</p>
+            <button onClick={load}>Try again</button>
+          </>
+        ) : (
+          <>
+            {!filters && category === "review" ? (
+              <ReviewStep
+                details={[
+                  ...Object.entries(housingLabels).map(([id, label]) => ({
+                    label,
+                    value:
+                      id === "neighborhood"
+                        ? housing.neighborhood || "Not provided"
+                        : id === "budget"
+                          ? `${housing.budget_min || "—"}–${housing.budget_max || "—"}`
+                          : `${housing.move_in_date || "Not provided"} · ${housing.lease_months || 12} months`,
+                    required: false,
+                    step: 2,
+                  })),
+                  ...(Object.keys(initialChoices) as Question[]).map(
+                    (key) => ({
+                      label: questionTitles[key],
+                      value: answerLabel(key, answer(key).own_answer),
+                      required: false,
+                      step: 3,
+                    }),
+                  ),
+                ]}
+                profile={{
+                  full_name: profile.full_name || "",
+                  age: String(profile.age || ""),
+                  life_stage: profile.life_stage || "",
+                  occupation: profile.occupation || "",
+                  bio: profile.bio || "",
+                }}
+                housing={housing}
+                photoUrl={profile.photo_url || "/images/silhouette.svg"}
+                goToStep={(step) =>
+                  setParams({
+                    category:
+                      step === 1
+                        ? "profile"
+                        : step === 2
+                          ? "housing"
+                          : "lifestyle",
+                  })
+                }
+              />
+            ) : (
+              <QuestionList
+                rows={rows}
+                heading={heading}
+                grouped={filters}
+                open={open}
+                onOpen={edit}
+                onClose={close}
+                busy={busy}
+              >
+                <form onSubmit={save}>
+                  <fieldset disabled={busy}>
+                    <h2>{rows.find((row) => row.id === open)?.label}</h2>
+                    {control}
+                    {filters && validPreference && open !== "move" && (
+                      <div className="editor-priority">
+                        <p>How important is this preference?</p>
+                        <Requirement
+                          label={
+                            rows.find((row) => row.id === open)?.label ||
+                            "Preference"
+                          }
+                          value={priority}
+                          onChange={setPriority}
+                        />
+                      </div>
+                    )}
+                    {error && (
+                      <p role="alert" className="error-message">
+                        {error}
+                      </p>
+                    )}
+                    <div className="editor-actions">
+                      <button
+                        className="button secondary"
+                        type="button"
+                        onClick={close}
+                      >
+                        Cancel
+                      </button>
+                      <button className="button primary" type="submit">
+                        {busy
+                          ? "Saving…"
+                          : filters
+                            ? "Save preference"
+                            : "Save answer"}
+                      </button>
+                    </div>
+                  </fieldset>
+                </form>
+              </QuestionList>
+            )}
+            {!open && error && (
+              <p className="error-message" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="step-navigation">
+              <Link className="button secondary" to="/app">
+                Back to matches
+              </Link>
+              {!filters && (
+                <button
+                  className="button primary"
+                  disabled={busy || !!open}
+                  onClick={category === "review" ? complete : () => {
+                    close();
+                    setParams({ category: categories[step] });
+                  }}
+                >
+                  {category === "review" ? "Find my matches" : "Next"}
                 </button>
-              </div>
-            </fieldset>
-          </form>
-        </main>
-      )}
-    </>
+              )}
+            </div>
+          </>
+        )}
+      </main>
+    </div>
   );
 }

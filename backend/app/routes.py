@@ -1,4 +1,4 @@
-"""Authenticated discovery of explicitly seeded demo profiles."""
+"""Authenticated discovery of registered and seeded roommates."""
 from flask import Blueprint, g, jsonify, request, send_file
 from io import BytesIO
 from sqlalchemy.orm import selectinload
@@ -8,8 +8,8 @@ from .auth.security import login_required
 from .demo import DEMO_KEYS
 from .recommendation_fixtures import FIXTURE_KEYS
 from .extensions import db
-from .models import Connection, Message, User, utc_now
-from .messaging import (conversation_summaries, find_conversation, positive_query_integer,
+from .models import Connection, Conversation, Message, User, utc_now
+from .messaging import (conversation_query, conversation_summaries, find_conversation, positive_query_integer,
                         serialize_message, unread_counts)
 from .matching import match, match_candidates
 from .connections import active_connections, change_request, relationship, send_request
@@ -23,11 +23,11 @@ VISIBLE_DEMO_KEYS = DEMO_KEYS + FIXTURE_KEYS
 
 
 def serialize_roommate(user):
-    """Expose only the demo profile fields needed by the discovery interface."""
+    """Expose only the profile fields needed by the discovery interface."""
     housing = user.housing_preference
     return {"id": user.id, "full_name": user.full_name or "Roommate", "age": user.age,
             "occupation": user.occupation, "bio": user.bio, "life_stage": user.life_stage,
-            "photo_url": f"/images/{user.demo_key}.jpg" if user.demo_key in VISIBLE_DEMO_KEYS else f"/api/roommates/{user.id}/photo" if user.photo else "/images/avatar.jpg", "is_demo": user.demo_key in VISIBLE_DEMO_KEYS,
+            "photo_url": f"/images/{user.demo_key}.jpg" if user.demo_key in VISIBLE_DEMO_KEYS else f"/api/roommates/{user.id}/photo" if user.photo else "/images/silhouette.svg", "is_demo": user.demo_key in VISIBLE_DEMO_KEYS,
             "housing": {"city": housing.city, "neighborhood": housing.neighborhood,
                         "budget_min": str(housing.budget_min) if housing.budget_min is not None else None, "budget_max": str(housing.budget_max) if housing.budget_max is not None else None,
                         "move_in_date": housing.move_in_date.isoformat() if housing.move_in_date else None, "lease_months": housing.lease_months} if housing else None,
@@ -35,17 +35,30 @@ def serialize_roommate(user):
             "lifestyle": {answer.question_key: answer.own_answer for answer in user.lifestyle_preferences}}
 
 
-def roommate_query():
-    """Load only explicitly listed demo identities and their related profile data."""
-    return db.select(User).where(User.demo_key.in_(VISIBLE_DEMO_KEYS)).options(
+def discovery_pool():
+    """Include registered candidates only when both accounts completed onboarding."""
+    visible = User.demo_key.in_(VISIBLE_DEMO_KEYS)
+    if g.user.onboarding_completed_at is not None:
+        visible |= User.demo_key.is_(None) & User.onboarding_completed_at.is_not(None)
+    return visible
+
+
+def ranked_candidates():
+    """Batch-load the viewer and candidates and apply the existing mutual matcher."""
+    query = db.select(User).where((User.id == g.user.id) | discovery_pool()).options(
         selectinload(User.housing_preference), selectinload(User.lifestyle_preferences))
+    users = db.session.scalars(query.order_by(User.id)).all()
+    profiles = {user.id: matching_answers(user) for user in users}
+    return users, match_candidates(g.user.id, profiles)
 
 
 @discovery.get("/roommates")
 @login_required
 def list_roommates():
-    """Return all seeded roommates without calculating or implying a match score."""
-    users = db.session.execute(roommate_query().order_by(User.id)).scalars().all()
+    """List the demo catalog and mutually eligible registered roommates without scores."""
+    users, matches = ranked_candidates()
+    users = [user for user in users if user.id != g.user.id
+             and (user.demo_key in VISIBLE_DEMO_KEYS or user.id in matches)]
     response = jsonify({"roommates": [serialize_roommate(user) for user in users]})
     response.headers["Cache-Control"] = "no-store"
     return response
@@ -54,7 +67,7 @@ def list_roommates():
 @discovery.get("/roommates/<int:roommate_id>")
 @login_required
 def get_roommate(roommate_id):
-    """Return a single demo persona without allowing access to private real accounts."""
+    """Return a discoverable roommate or an existing connection participant."""
     user = accessible_roommate(roommate_id)
     connection = db.session.execute(active_connections(g.user.id).where(
         (Connection.sender_id == roommate_id) | (Connection.recipient_id == roommate_id))).scalar_one_or_none()
@@ -65,14 +78,19 @@ def get_roommate(roommate_id):
 
 
 def accessible_roommate(roommate_id):
-    """Expose demo profiles or another participant in an active connection only."""
+    """Allow eligible matches and retain participant access after preference changes."""
     connected = active_connections(g.user.id).where(
         (Connection.sender_id == roommate_id) | (Connection.recipient_id == roommate_id)).exists()
-    user = db.session.execute(db.select(User).where(User.id == roommate_id,
-        User.demo_key.in_(VISIBLE_DEMO_KEYS) | connected).options(
-            selectinload(User.housing_preference), selectinload(User.lifestyle_preferences))).scalar_one_or_none()
-    if user is None:
+    query = db.select(User, connected).where(
+        User.id == roommate_id, User.id != g.user.id, discovery_pool() | connected
+    ).options(selectinload(User.housing_preference), selectinload(User.lifestyle_preferences))
+    row = db.session.execute(query).one_or_none()
+    if row is None:
         raise NotFound("Roommate profile not found.")
+    user, is_connected = row
+    if not is_connected and user.demo_key is None:
+        if match(matching_answers(g.user), matching_answers(user)) is None:
+            raise NotFound("Roommate profile not found.")
     return user
 
 
@@ -102,12 +120,7 @@ def matching_answers(user):
 @login_required
 def recommendations():
     """Rank visible same-city candidates against the signed-in user's saved answers."""
-    # Load the viewer and visible candidates together: no query inside the scoring loop.
-    users = db.session.execute(db.select(User).where(
-        (User.id == g.user.id) | User.demo_key.in_(VISIBLE_DEMO_KEYS)).options(
-            selectinload(User.housing_preference), selectinload(User.lifestyle_preferences))).scalars().all()
-    profiles = {user.id: matching_answers(user) for user in users}
-    matches = match_candidates(g.user.id, profiles)
+    users, matches = ranked_candidates()
     connections = db.session.execute(active_connections(g.user.id)).scalars().all()
     by_person = {row.recipient_id if row.sender_id == g.user.id else row.sender_id: row for row in connections}
     results = [{"roommate": serialize_roommate(user), **matches[user.id],
@@ -130,6 +143,9 @@ def serialize_connection(connection):
     """Return connection state and the other participant's public profile."""
     other = connection.recipient if connection.sender_id == g.user.id else connection.sender
     return {"id": connection.id, "sender_id": connection.sender_id, "recipient_id": connection.recipient_id,
+            "notification_unread": connection.notification_read_at is None and (
+                connection.recipient_id == g.user.id if connection.status == "pending"
+                else connection.status == "accepted" and connection.sender_id == g.user.id),
             "status": connection.status, "created_at": utc_timestamp(connection.created_at),
             "updated_at": utc_timestamp(connection.updated_at), "roommate": serialize_roommate(other),
             "relationship": relationship(connection, g.user.id)}
@@ -160,7 +176,44 @@ def list_connections():
     for connection in db.session.execute(query).scalars():
         group = "accepted" if connection.status == "accepted" else "outgoing" if connection.sender_id == g.user.id else "incoming"
         groups[group].append(serialize_connection(connection))
+    if request.args.get("activity") == "1":
+        # An outgoing reply must not replace the most recent incoming preview.
+        threads = conversation_query(g.user.id).with_only_columns(Conversation.id)
+        latest = db.select(db.func.max(Message.id)).where(
+            Message.conversation_id.in_(threads), Message.sender_id != g.user.id
+        ).group_by(Message.conversation_id)
+        groups["messages"] = [
+            {**serialize_message(row), "notification_unread": row.read_at is None and row.notification_read_at is None}
+            for row in db.session.scalars(db.select(Message).where(Message.id.in_(latest)))]
     return jsonify(groups)
+
+
+@discovery.post("/connections/read")
+@login_required
+def read_activity():
+    """Mark only the viewer's displayed notifications, leaving newer activity untouched."""
+    data = json_object()
+    reject_unknown_fields(data, {"incoming", "accepted", "messages"})
+    for ids in data.values():
+        if not isinstance(ids, list) or any(type(i) is not int or not 0 < i <= 2147483647 for i in ids):
+            raise BadRequest("Expected a list of positive notification IDs.")
+    now = utc_now()
+    for key, status, owner in (("incoming", "pending", Connection.recipient_id),
+                               ("accepted", "accepted", Connection.sender_id)):
+        if data.get(key):
+            # Preserve the action timestamp used to sort the feed.
+            db.session.execute(db.update(Connection).where(
+                Connection.id.in_(data[key]), Connection.status == status,
+                owner == g.user.id, Connection.notification_read_at.is_(None)
+            ).values(notification_read_at=now, updated_at=Connection.updated_at))
+    if data.get("messages"):
+        threads = conversation_query(g.user.id).with_only_columns(Conversation.id)
+        db.session.execute(db.update(Message).where(
+            Message.id.in_(data["messages"]), Message.sender_id != g.user.id,
+            Message.conversation_id.in_(threads), Message.notification_read_at.is_(None)
+        ).values(notification_read_at=now))
+    db.session.commit()
+    return jsonify({"ok": True})
 
 
 @discovery.post("/connections/<int:connection_id>/<action>")

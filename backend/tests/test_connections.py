@@ -139,3 +139,97 @@ def test_recommendation_relationship_status(app, authenticated_client):
     after = client.get("/api/recommendations").json["recommendations"]
     assert next(row for row in after if row["roommate"]["id"] == uid)["relationship"] == {
         "status": "pending", "direction": "outgoing", "connection_id": request["id"], "conversation_id": None}
+
+
+def test_registered_discovery_to_chat(app, people):
+    """Discover mutually eligible people and keep an accepted chat after a city change."""
+    from app.models import User
+    from app.preferences.questions import QUESTIONS
+
+    (a, aid), (b, bid), (unfinished, _) = people
+    for client in (a, b, unfinished):
+        assert client.patch("/api/preferences/housing", json={
+            "budget_min": "1200", "budget_max": "1500", "move_in_date": "2027-06-01"
+        }).status_code == 200
+        for question in QUESTIONS:
+            if question["required_for_onboarding"]:
+                assert client.put("/api/preferences/lifestyle/" + question["question_key"], json={
+                    "own_answer": question["own_answers"][0], "roommate_answer": "no_preference",
+                    "is_requirement": False}).status_code == 200
+    for client in (a, b):
+        assert client.post("/api/onboarding/complete").status_code == 200
+    with app.app_context():
+        db.session.get(User, bid).photo = b"portrait"
+        db.session.commit()
+
+    profile = f"/api/roommates/{bid}"
+    assert unfinished.get(profile).status_code == 404
+    assert unfinished.get(profile + "/photo").status_code == 404
+    assert a.get(f"/api/roommates/{aid}").status_code == 404
+    for client, other in ((a, bid), (b, aid)):
+        result, = client.get("/api/recommendations").json["recommendations"]
+        assert result["roommate"]["id"] == other
+        assert not result["roommate"]["is_demo"]
+        assert client.get("/api/roommates").json["roommates"] == [result["roommate"]]
+        assert client.get(f"/api/roommates/{other}").json["roommate"] == result["roommate"]
+    assert a.get(profile + "/photo").data == b"portrait"
+
+    assert b.put("/api/preferences/lifestyle/pets", json={
+        "own_answer": "no_pets", "roommate_answer": "no_pets", "is_requirement": True
+    }).status_code == 200
+    for client in (a, b):
+        assert client.get("/api/recommendations").json["recommendations"] == []
+        assert client.get("/api/roommates").json["roommates"] == []
+    assert a.get(profile + "/photo").status_code == 404
+    assert b.patch("/api/preferences/housing", json={"city": "Seattle"}).status_code == 200
+    assert a.put("/api/preferences/lifestyle/pets", json={
+        "own_answer": "no_pets", "roommate_answer": "no_preference", "is_requirement": False
+    }).status_code == 200
+    assert a.get(profile).status_code == 404
+    assert b.patch("/api/preferences/housing", json={"city": "San Francisco, CA"}).status_code == 200
+    assert a.get(profile).status_code == 200
+    request = a.post("/api/connections", json={"recipient_id": bid}).json["connection"]
+    accepted = b.post(f"/api/connections/{request['id']}/accept", json={}).json["connection"]
+    assert b.patch("/api/preferences/housing", json={"city": "Seattle"}).status_code == 200
+    assert a.get(profile).status_code == 200
+    messages = f"/api/conversations/{accepted['relationship']['conversation_id']}/messages"
+    assert a.post(messages, json={"content": "Hello!"}).status_code == 201
+    assert b.get(messages).json["messages"][0]["content"] == "Hello!"
+
+
+def test_activity_reads_are_private_and_do_not_change_history(people):
+    """Reading a preview never accepts a request or sends a chat read receipt."""
+    (a, _), (b, bid), (c, _) = people
+    feed = "/api/connections?activity=1"
+    read = "/api/connections/read"
+    row = a.post("/api/connections", json={"recipient_id": bid}).json["connection"]
+    cid = row["id"]
+    assert not row["notification_unread"]
+    assert b.post(read, json={"incoming": [True]}).status_code == 400
+    c.post(read, json={"incoming": [cid]})
+    assert b.get(feed).json["incoming"][0]["notification_unread"]
+    assert b.post(read, json={"incoming": [cid]}).status_code == 200
+    pending = b.get(feed).json["incoming"][0]
+    assert not pending["notification_unread"] and pending["updated_at"] == row["updated_at"]
+    accepted = b.post(f"/api/connections/{cid}/accept", json={}).json["connection"]
+    assert not accepted["notification_unread"]
+    assert a.get(feed).json["accepted"][0]["notification_unread"]
+    thread = accepted["relationship"]["conversation_id"]
+    path = f"/api/conversations/{thread}/messages"
+    for content in ("First", "Latest"):
+        b.post(path, json={"content": content})
+    a.post(path, json={"content": "Outgoing"})
+    preview, = a.get(feed).json["messages"]
+    assert preview["content"] == "Latest"
+    assert c.get(feed).json["messages"] == []
+    markers = {"accepted": [cid], "messages": [preview["id"]]}
+    c.post(read, json=markers)
+    assert a.get(feed).json["messages"][0]["notification_unread"]
+    assert a.post(read, json=markers).status_code == 200
+    result = a.get(feed).json
+    assert not result["accepted"][0]["notification_unread"]
+    assert not result["messages"][0]["notification_unread"]
+    assert a.get("/api/conversations/unread-count").json["unread_count"] == 2
+    b.post(path, json={"content": "New"})
+    a.post(read, json=markers)
+    assert a.get(feed).json["messages"][0]["notification_unread"]

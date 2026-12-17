@@ -108,6 +108,7 @@ function resultMarkup(
         recommendations,
         results,
         search: "score=0&lifestyle=quiet",
+        viewerId: 1,
         resetFilters() {},
       }),
     ),
@@ -118,7 +119,7 @@ test("backend-empty results offer preference editing even when URL filters exist
   const html = resultMarkup([]);
   assert.match(html, /No matches currently meet the requirements/);
   assert.match(html, /Making a must-have flexible/);
-  assert.match(html, /href="\/setup"[^>]*>Edit preferences/);
+  assert.match(html, /href="\/app\/filters"[^>]*>Edit preferences/);
   assert.doesNotMatch(html, /Clear filters/);
 });
 
@@ -132,8 +133,18 @@ test("filter-empty results offer reset instead of suggesting no eligible candida
 
 test("cards render legitimate zero scores and preserve query filters in detail links", () => {
   const html = resultMarkup([sample]);
-  assert.match(html, /0% compatible/);
-  assert.match(html, /Test Roommate/);
+  assert.match(html, /0% match/);
+  assert.match(
+    html,
+    /aria-label="Save Test Roommate on this device" aria-pressed="false"/,
+  );
+  assert.match(html, /Williamsburg · Move-in Jan 1, 2027/);
+  assert.match(html, /<strong>\$1,600–\$1,900<\/strong> \/ mo/);
+  assert.match(html, />Demo<\/span>/);
+  assert.doesNotMatch(
+    html,
+    /Student|Test profile|Connect|Showing|View profile/,
+  );
   assert.match(html, /\/app\/roommates\/7\?score=0&amp;lifestyle=quiet/);
   assert.doesNotMatch(html, /No matches|Clear filters/);
 });

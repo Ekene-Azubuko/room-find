@@ -9,6 +9,16 @@
       name="description"
       content="Find a roommate who feels like a good fit. Match on the things that matter with Room Find."
     />
+    <script>
+      // Restore the chosen palette before the browser paints the page.
+      try {
+        if (localStorage.getItem("room-find:theme") === "dark") {
+          document.documentElement.dataset.theme = "dark";
+        }
+      } catch {
+        // Private browsing may disable storage. Keep the default light palette.
+      }
+    </script>
     <title>Room Find — Find your people. Feel at home.</title>
   </head>
   <body>

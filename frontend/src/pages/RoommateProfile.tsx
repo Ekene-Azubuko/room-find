@@ -10,7 +10,6 @@ import {
   type Roommate,
 } from "../api/client";
 import { ConnectionAction } from "../components/ConnectionAction";
-import { DiscoverHeader } from "../components/DiscoverHeader";
 import { Icon, type IconName } from "../components/Icon";
 import { budgetLabel, lifestyleLabel, moveInLabel } from "./discovery";
 import {
@@ -132,6 +131,7 @@ export function AnswerComparison({
 export function RoommateProfile() {
   const { roommateId = "" } = useParams();
   const location = useLocation();
+  const fromLiked = location.state?.fromLiked;
   const api = useApi();
   const auth = useAuth();
   const navigate = useNavigate();
@@ -202,11 +202,10 @@ export function RoommateProfile() {
   const firstName = roommate?.full_name.split(" ")[0];
   return (
     <>
-      <DiscoverHeader />
       <main className="roommate-detail">
-        <Link className="back-to-discovery" to={`/app${location.search}`}>
+        <Link className="back-to-discovery" to={fromLiked ? "/app/liked" : `/app${location.search}`}>
           <Icon name="back" />
-          Back to roommates
+          {fromLiked ? "Back to liked profiles" : "Back to roommates"}
         </Link>
         {loading ? (
           <div className="discovery-empty" role="status">
@@ -243,7 +242,7 @@ export function RoommateProfile() {
                 <img
                   className="profile-portrait"
                   src={roommate.photo_url}
-                  alt={`Placeholder portrait for ${roommate.full_name}`}
+                  alt={`Profile photo of ${roommate.full_name}`}
                 />
                 <div className="profile-identity">
                   {roommate.is_demo && <span className="demo-badge">Demo profile</span>}
