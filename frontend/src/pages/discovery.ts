@@ -1,12 +1,6 @@
 import { answerLabel, initialChoices, type Question } from "./setup/options.ts";
 import type { Recommendation, Roommate } from "../api/client.ts";
 
-export const neighborhoods = [
-  "Williamsburg",
-  "Greenpoint",
-  "Bushwick",
-  "Astoria",
-];
 export const lifestyleFilters = [
   { key: "non_smoker", label: "Non-smoker" },
   { key: "quiet", label: "Quiet on weeknights" },
@@ -92,7 +86,7 @@ export function budgetLabel(roommate: Roommate) {
 }
 
 /** Read only supported filter values from shareable discovery URLs. */
-export function readFilters(params: URLSearchParams, areas = neighborhoods) {
+export function readFilters(params: URLSearchParams, areas: string[]) {
   const amount = Number(params.get("budget"));
   const date = params.get("date") || "";
   const sort = params.get("sort") || "default";
@@ -121,7 +115,7 @@ export function readFilters(params: URLSearchParams, areas = neighborhoods) {
 export function filterRoommates(
   roommates: Roommate[],
   params: URLSearchParams,
-  areas = neighborhoods,
+  areas: string[],
 ) {
   const filters = readFilters(params, areas);
   const results = roommates.filter((roommate) => {
@@ -185,6 +179,12 @@ export function recommendationAreas(recommendations: Recommendation[]) {
   ].sort((a, b) => a.localeCompare(b));
 }
 
+/** Check both people's requirements independently of their flexible score. */
+export function hasConflict(item: Pick<Recommendation, "viewer_to_candidate" | "candidate_to_viewer">) {
+  return !item.viewer_to_candidate.requirements_passed ||
+    !item.candidate_to_viewer.requirements_passed;
+}
+
 /** Narrow eligible results without recalculating scores or mutating backend order. */
 export function filterRecommendations(
   recommendations: Recommendation[],
@@ -197,9 +197,11 @@ export function filterRecommendations(
     (item) => item.mutual_score >= filters.score,
   );
   const byId = new Map(eligible.map((item) => [item.roommate.id, item]));
-  return filterRoommates(
+  const sorted = filterRoommates(
     eligible.map((item) => item.roommate),
     params,
     areas,
   ).map((roommate) => byId.get(roommate.id)!);
+  // Keep the chosen ordering within each group, even for name, budget or move-in.
+  return sorted.sort((a, b) => Number(hasConflict(a)) - Number(hasConflict(b)));
 }

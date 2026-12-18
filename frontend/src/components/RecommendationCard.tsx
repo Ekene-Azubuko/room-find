@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import type { Roommate } from "../api/client";
-import { budgetLabel, moveInLabel } from "../pages/discovery";
+import type { Roommate, RoommateDetails } from "../api/client";
+import { budgetLabel, hasConflict, moveInLabel } from "../pages/discovery";
 import { Icon } from "./Icon";
 
 /** Keep existing likes scoped to the signed-in account on this device. */
@@ -11,17 +11,19 @@ export function likedPrefix(viewerId: number) {
 
 /** Show a profile preview with a heart independent of connection requests. */
 export function RecommendationCard({
-  item,
+  roommate,
+  compatibility,
   viewerId,
   search = "",
   onUnlike,
 }: {
-  item: { roommate: Roommate; mutual_score?: number };
+  roommate: Roommate;
+  compatibility: RoommateDetails["compatibility"];
   viewerId: number;
   search?: string;
   onUnlike?: () => void;
 }) {
-  const { roommate, mutual_score } = item;
+  const conflict = compatibility && hasConflict(compatibility);
   const { id, full_name, housing, age } = roommate;
   const key = likedPrefix(viewerId) + id;
   const [saved, setSaved] = useState(() => {
@@ -67,9 +69,9 @@ export function RecommendationCard({
               <span>{full_name.trim().split(/\s+/)[0]}</span>
               {age != null && `, ${age}`}
             </h2>
-            {mutual_score != null && (
-              <span className="compatibility-score">
-                {Math.round(mutual_score)}% match
+            {compatibility && (
+              <span className={conflict ? "compatibility-score conflict" : "compatibility-score"}>
+                {conflict ? "Must-have conflict" : Math.round(compatibility.mutual_score) + "% match"}
               </span>
             )}
           </div>

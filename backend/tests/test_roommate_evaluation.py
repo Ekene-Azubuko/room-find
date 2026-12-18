@@ -212,7 +212,12 @@ def test_evaluation_matches_authenticated_endpoint(app, viewer, scenario):
     response = viewer.get("/api/recommendations")
     assert response.status_code == 200
     result = app_recommendations(effective, candidates)
-    actual = response.json["recommendations"]
+    # The blind prompt rules out conflicts. Discover shows those below its strict matches.
+    rows = response.json["recommendations"]
+    actual = [row for row in rows if row["viewer_to_candidate"]["requirements_passed"]
+              and row["candidate_to_viewer"]["requirements_passed"]]
+    assert actual == rows[:len(actual)]
+    assert len(rows) == len(candidates)
     assert [str(row["roommate"]["id"]) for row in actual] == result["ranking"]
     for row in actual:
         expected = result["candidates"][str(row["roommate"]["id"])]

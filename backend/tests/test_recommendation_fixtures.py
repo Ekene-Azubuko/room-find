@@ -35,7 +35,10 @@ def recommendations(client):
     response = client.get("/api/recommendations")
     assert response.status_code == 200
     rows = response.json["recommendations"]
-    assert [row["mutual_score"] for row in rows] == sorted((row["mutual_score"] for row in rows), reverse=True)
+    tiers = [(not (row["viewer_to_candidate"]["requirements_passed"]
+                   and row["candidate_to_viewer"]["requirements_passed"]),
+              -row["mutual_score"], row["roommate"]["id"]) for row in rows]
+    assert tiers == sorted(tiers)
     return {row["roommate"]["full_name"]: row for row in rows}
 
 
@@ -85,28 +88,37 @@ def test_viewer_personal_noise_only_changes_reverse_fit(viewer):
         assert after[name]["roommate"] == before[name]["roommate"]
 
 
-def test_budget_requirement_excludes_only_casey(viewer):
-    """The budget-specific flag rejects Casey's gap without applying to other housing fields."""
+def test_budget_requirement_ranks_last_casey(viewer):
+    """The budget-specific flag demotes Casey's gap without applying to other housing fields."""
     before = recommendations(viewer)
     assert field_score(before["Casey"], "budget") == 0.5
     assert viewer.patch("/api/preferences/housing", json={"budget_is_requirement": True}).status_code == 200
-    assert set(recommendations(viewer)) == set(before) - {"Casey"}
+    after = recommendations(viewer)
+    assert set(after) == set(before)
+    assert list(after)[-1] == "Casey"
+    assert not after["Casey"]["viewer_to_candidate"]["requirements_passed"]
 
 
-def test_reverse_pet_requirement_excludes_only_ellis(viewer):
-    """Ellis rejects a viewer with pets despite the viewer having no pet preference."""
+def test_reverse_pet_requirement_ranks_last_ellis(viewer):
+    """Ellis ranks last for a viewer with pets despite the viewer having no pet preference."""
     before = recommendations(viewer)
     assert viewer.put("/api/preferences/lifestyle/pets", json={
         "own_answer": "has_pets", "roommate_answer": "no_preference", "is_requirement": False}).status_code == 200
-    assert set(recommendations(viewer)) == set(before) - {"Ellis"}
+    after = recommendations(viewer)
+    assert set(after) == set(before)
+    assert list(after)[-1] == "Ellis"
+    assert not after["Ellis"]["candidate_to_viewer"]["requirements_passed"]
 
 
-def test_overnight_requirement_excludes_only_frankie(viewer):
-    """The same overnight ceiling is scored when flexible and enforced when required."""
+def test_overnight_requirement_ranks_last_frankie(viewer):
+    """The same overnight ceiling is scored when flexible and ranks conflicts last when required."""
     before = recommendations(viewer)
     assert viewer.put("/api/preferences/lifestyle/overnight_guests", json={
         "own_answer": "never", "roommate_answer": "1_2", "is_requirement": True}).status_code == 200
-    assert set(recommendations(viewer)) == set(before) - {"Frankie"}
+    after = recommendations(viewer)
+    assert set(after) == set(before)
+    assert list(after)[-1] == "Frankie"
+    assert not after["Frankie"]["viewer_to_candidate"]["requirements_passed"]
 
 
 def test_seed_updates_only_owned_fixtures(app, viewer):

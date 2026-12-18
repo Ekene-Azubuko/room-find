@@ -95,9 +95,11 @@ const roommates: Roommate[] = [
   },
 }));
 
+const areas = roommates.map((person) => person.housing!.neighborhood!);
+
 /** Return visible IDs for a browser filter query. */
 function ids(query = "") {
-  return filterRoommates(roommates, new URLSearchParams(query)).map(
+  return filterRoommates(roommates, new URLSearchParams(query), areas).map(
     (person) => person.id,
   );
 }
@@ -131,7 +133,9 @@ test("invalid URL values cannot silently hide all results or duplicate active ch
     ids("budget=bad&date=oops&area=unknown&lifestyle=unknown&sort=score"),
     [1, 2, 3, 4],
   );
-  const filters = readFilters(new URLSearchParams("area=Astoria&area=Astoria"));
+  const params = new URLSearchParams("area=Astoria&area=Astoria");
+  assert.deepEqual(readFilters(params, recommendationAreas([])).areas, []);
+  const filters = readFilters(params, areas);
   assert.deepEqual(filters.areas, ["Astoria"]);
 });
 
@@ -219,4 +223,12 @@ test("location options come from the complete eligible list, including newly sto
     "Greenpoint",
     "Williamsburg",
   ]);
+});
+
+test("must-have conflicts stay below passing profiles when sorted by name", () => {
+  const rows = recommendations.map((item) => item.roommate.id === 2
+    ? { ...item, viewer_to_candidate: { ...direction, requirements_passed: false } }
+    : item);
+  const results = filterRecommendations(rows, new URLSearchParams("sort=name"));
+  assert.deepEqual(results.map((item) => item.roommate.id), [1, 3, 2]);
 });

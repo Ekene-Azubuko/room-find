@@ -520,6 +520,11 @@ img[src="/images/silhouette.svg"] {
   border-radius: 20px;
   padding: 4px 10px;
 }
+.roommate-title .compatibility-score.conflict {
+  color: var(--text);
+  background: light-dark(#f6ead4, #574224);
+  font-size: 13px;
+}
 .roommate-facts {
   color: var(--muted);
   font-size: 11px;

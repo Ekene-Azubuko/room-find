@@ -85,7 +85,8 @@ export function LikedProfiles() {
             <RecommendationCard
               key={roommate.id}
               viewerId={viewerId}
-              item={{ roommate, mutual_score: compatibility?.mutual_score }}
+              roommate={roommate}
+              compatibility={compatibility}
               onUnlike={() =>
                 setProfiles((rows) =>
                   rows.filter((row) => row.roommate.id !== roommate.id),

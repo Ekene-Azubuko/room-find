@@ -55,8 +55,8 @@ def test_saved_answers_rank_visible_candidates(app, authenticated_client):
             f"/api/roommates/{item['roommate']['id']}").json["roommate"]
 
 
-def test_candidate_requirement_rejects_viewer(app, authenticated_client):
-    """A candidate who meets the viewer's must-have can still reject the viewer."""
+def test_candidate_requirement_ranks_after_zero_fit(app, authenticated_client):
+    """A reverse conflict with perfect flexible fit ranks below a passing zero."""
     assert authenticated_client.patch("/api/preferences/housing", json={
         "city": "New York", "neighborhood": "Astoria"}).status_code == 200
     assert authenticated_client.put("/api/preferences/lifestyle/pets", json={
@@ -66,12 +66,22 @@ def test_candidate_requirement_rejects_viewer(app, authenticated_client):
         candidate.lifestyle_preferences = [LifestylePreference(
             question_key="pets", own_answer="no_pets", roommate_answer="no_pets", is_requirement=True)]
         db.session.commit()
-    assert authenticated_client.get(PATH).json == {"recommendations": []}
+    conflict, = authenticated_client.get(PATH).json["recommendations"]
+    assert not conflict["candidate_to_viewer"]["requirements_passed"]
+    assert conflict["mutual_score"] == 100
+    with app.app_context():
+        other = add_candidate("priya", neighborhood="Greenpoint")
+        other.lifestyle_preferences = [LifestylePreference(
+            question_key="pets", own_answer="no_pets", roommate_answer="no_preference", is_requirement=False)]
+        db.session.commit()
+    rows = authenticated_client.get(PATH).json["recommendations"]
+    assert [row["mutual_score"] for row in rows] == [0, 100]
     # Both directions pass after the viewer changes the actual saved personal answer.
     assert authenticated_client.put("/api/preferences/lifestyle/pets", json={
         "own_answer": "no_pets", "roommate_answer": "no_pets", "is_requirement": True}).status_code == 200
     result = authenticated_client.get(PATH).json["recommendations"]
-    assert len(result) == 1 and result[0]["mutual_score"] == 100
+    assert [row["mutual_score"] for row in result] == [100, 0]
     assert authenticated_client.put("/api/preferences/lifestyle/pets", json={
         "own_answer": None, "roommate_answer": "no_pets", "is_requirement": True}).status_code == 200
-    assert authenticated_client.get(PATH).json == {"recommendations": []}
+    remaining, = authenticated_client.get(PATH).json["recommendations"]
+    assert remaining["roommate"]["full_name"] == "Priya"

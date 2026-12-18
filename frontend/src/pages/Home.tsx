@@ -394,12 +394,12 @@ export function RecommendationResults({
           <h2>
             {recommendations.length
               ? "No recommendations match these filters"
-              : "No matches currently meet the requirements"}
+              : "No recommendations available yet"}
           </h2>
           <p>
             {recommendations.length
-              ? "Clear your filters to see all eligible recommendations."
-              : "Review your preferences. Making a must-have flexible can broaden your results; missing answers may also prevent a match."}
+              ? "Clear your filters to see all recommendations."
+              : "Check your city and complete any missing answers so we can compare profiles."}
           </p>
           {recommendations.length > 0 ? (
             <button className="button primary" onClick={() => resetFilters()}>
@@ -416,7 +416,8 @@ export function RecommendationResults({
         {results.map((item) => (
           <RecommendationCard
             key={viewerId + ":" + item.roommate.id}
-            item={item}
+            roommate={item.roommate}
+            compatibility={item}
             viewerId={viewerId}
             search={search}
           />

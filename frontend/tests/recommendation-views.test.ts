@@ -117,8 +117,8 @@ function resultMarkup(
 
 test("backend-empty results offer preference editing even when URL filters exist", () => {
   const html = resultMarkup([]);
-  assert.match(html, /No matches currently meet the requirements/);
-  assert.match(html, /Making a must-have flexible/);
+  assert.match(html, /No recommendations available yet/);
+  assert.match(html, /complete any missing answers/);
   assert.match(html, /href="\/app\/filters"[^>]*>Edit preferences/);
   assert.doesNotMatch(html, /Clear filters/);
 });
@@ -127,7 +127,7 @@ test("filter-empty results offer reset instead of suggesting no eligible candida
   const html = resultMarkup([sample], []);
   assert.match(html, /No recommendations match these filters/);
   assert.match(html, /Clear filters/);
-  assert.doesNotMatch(html, /No matches currently meet the requirements/);
+  assert.doesNotMatch(html, /No recommendations available yet/);
   assert.doesNotMatch(html, /Edit preferences/);
 });
 
@@ -183,4 +183,14 @@ test("directional breakdown renders backend values and distinct assessment state
   assert.match(reverse, /50% fit/);
   assert.match(reverse, /Their preference or plan/);
   assert.match(reverse, /Your answer or plan/);
+});
+
+test("a reverse must-have conflict takes precedence over a perfect score badge", () => {
+  const html = resultMarkup([{
+    ...sample,
+    mutual_score: 100,
+    candidate_to_viewer: { ...sample.candidate_to_viewer, requirements_passed: false },
+  }]);
+  assert.match(html, /Must-have conflict/);
+  assert.doesNotMatch(html, /100% match/);
 });

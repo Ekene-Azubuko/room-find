@@ -178,9 +178,13 @@ def test_registered_discovery_to_chat(app, people):
         "own_answer": "no_pets", "roommate_answer": "no_pets", "is_requirement": True
     }).status_code == 200
     for client in (a, b):
-        assert client.get("/api/recommendations").json["recommendations"] == []
-        assert client.get("/api/roommates").json["roommates"] == []
-    assert a.get(profile + "/photo").status_code == 404
+        row, = client.get("/api/recommendations").json["recommendations"]
+        direction = "candidate_to_viewer" if client is a else "viewer_to_candidate"
+        assert not row[direction]["requirements_passed"]
+        assert client.get("/api/roommates").json["roommates"] == [row["roommate"]]
+        detail = client.get(f"/api/roommates/{row['roommate']['id']}").json
+        assert detail["compatibility"][direction] == row[direction]
+    assert a.get(profile + "/photo").data == b"portrait"
     assert b.patch("/api/preferences/housing", json={"city": "Seattle"}).status_code == 200
     assert a.put("/api/preferences/lifestyle/pets", json={
         "own_answer": "no_pets", "roommate_answer": "no_preference", "is_requirement": False

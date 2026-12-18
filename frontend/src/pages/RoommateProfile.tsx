@@ -11,7 +11,7 @@ import {
 } from "../api/client";
 import { ConnectionAction } from "../components/ConnectionAction";
 import { Icon, type IconName } from "../components/Icon";
-import { budgetLabel, lifestyleLabel, moveInLabel } from "./discovery";
+import { budgetLabel, hasConflict, lifestyleLabel, moveInLabel } from "./discovery";
 import {
   assessmentLabel,
   comparisonAnswer,
@@ -125,6 +125,12 @@ export function AnswerComparison({
       </table>
     </section>
   );
+}
+
+/** Name the fields that kept this pair out of the first group. */
+function conflictFields(direction: DirectionalFit) {
+  return direction.fields.filter((field) => field.status === "conflict")
+    .map((field) => comparisonTopics[field.field] || field.field).join(", ");
 }
 
 /** Show an authorized roommate profile, including connections outside current recommendations. */
@@ -276,7 +282,14 @@ export function RoommateProfile() {
                   <div>
                     <p className="discovery-eyebrow">ROOMMATE PROFILE</p>
                     <h2>Get to know {firstName}</h2>
-                    {recommendation ? <>
+                    {recommendation && hasConflict(recommendation) ? <>
+                      <h3>Must-have conflict</h3>
+                      {!recommendation.viewer_to_candidate.requirements_passed &&
+                        <p>Your unmet must-haves · {conflictFields(recommendation.viewer_to_candidate)}</p>}
+                      {!recommendation.candidate_to_viewer.requirements_passed &&
+                        <p>Their unmet must-haves · {conflictFields(recommendation.candidate_to_viewer)}</p>}
+                      <p>{Math.round(recommendation.mutual_score)}% fit on flexible preferences only</p>
+                    </> : recommendation ? <>
                       <p className="compatibility-score">{Math.round(recommendation.mutual_score)}% compatible</p>
                       <p>Compatibility combines both people’s preferences. All must-haves passed in both directions.</p>
                     </> : <p>A current compatibility score isn’t available. Connections are separate from your current compatibility scores.</p>}

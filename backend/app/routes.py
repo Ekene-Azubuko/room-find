@@ -49,13 +49,13 @@ def ranked_candidates():
         selectinload(User.housing_preference), selectinload(User.lifestyle_preferences))
     users = db.session.scalars(query.order_by(User.id)).all()
     profiles = {user.id: matching_answers(user) for user in users}
-    return users, match_candidates(g.user.id, profiles)
+    return users, match_candidates(g.user.id, profiles, include_conflicts=True)
 
 
 @discovery.get("/roommates")
 @login_required
 def list_roommates():
-    """List the demo catalog and mutually eligible registered roommates without scores."""
+    """List the demo catalog and rankable registered roommates without scores."""
     users, matches = ranked_candidates()
     users = [user for user in users if user.id != g.user.id
              and (user.demo_key in VISIBLE_DEMO_KEYS or user.id in matches)]
@@ -72,13 +72,13 @@ def get_roommate(roommate_id):
     connection = db.session.execute(active_connections(g.user.id).where(
         (Connection.sender_id == roommate_id) | (Connection.recipient_id == roommate_id))).scalar_one_or_none()
     response = jsonify({"roommate": serialize_roommate(user), "relationship": relationship(connection, g.user.id),
-                        "compatibility": match(matching_answers(g.user), matching_answers(user))})
+                        "compatibility": match(matching_answers(g.user), matching_answers(user), include_conflicts=True)})
     response.headers["Cache-Control"] = "no-store"
     return response
 
 
 def accessible_roommate(roommate_id):
-    """Allow eligible matches and retain participant access after preference changes."""
+    """Allow discoverable profiles and retain participant access after preference changes."""
     connected = active_connections(g.user.id).where(
         (Connection.sender_id == roommate_id) | (Connection.recipient_id == roommate_id)).exists()
     query = db.select(User, connected).where(
@@ -89,7 +89,7 @@ def accessible_roommate(roommate_id):
         raise NotFound("Roommate profile not found.")
     user, is_connected = row
     if not is_connected and user.demo_key is None:
-        if match(matching_answers(g.user), matching_answers(user)) is None:
+        if match(matching_answers(g.user), matching_answers(user), include_conflicts=True) is None:
             raise NotFound("Roommate profile not found.")
     return user
 
@@ -126,7 +126,12 @@ def recommendations():
     results = [{"roommate": serialize_roommate(user), **matches[user.id],
                 "relationship": relationship(by_person.get(user.id), g.user.id)}
                for user in users if user.id in matches]
-    results.sort(key=lambda result: (-result["mutual_score"], result["roommate"]["id"]))
+    # A conflict ranks below even a 0% match that meets both sets of must-haves.
+    results.sort(key=lambda result: (
+        not (result["viewer_to_candidate"]["requirements_passed"]
+             and result["candidate_to_viewer"]["requirements_passed"]),
+        -result["mutual_score"], result["roommate"]["id"],
+    ))
     response = jsonify({"recommendations": results})
     response.headers["Cache-Control"] = "no-store"
     return response

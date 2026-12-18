@@ -131,13 +131,13 @@ Restore the viewer baseline before each independent experiment:
 - Change only personal noise to **4 / Sociable**: both candidates' reverse fit
   falls from 100% to 90%; the viewer-to-candidate fit remains unchanged.
 - Casey's $100 budget gap scores 0.50. Mark **Monthly budget** Must-have: only Casey
-  is excluded. The schema has separate flags, so this does not make move-in,
+  ranks in the conflict group. The schema has separate flags, so this does not make move-in,
   neighborhood, or length of stay required.
 - Change personal pets to **Yes, I have pets**, retaining no roommate pet preference:
-  only Ellis is excluded by the reverse-direction requirement.
+  only Ellis moves to last place because of Ellis’s pet requirement.
 - Drew's move-in comparison is 0.50 and length-of-stay comparison is 0.75.
 - Frankie's overnight comparison is 0.75 (one excess frequency band). Mark the
-  same overnight ceiling Must-have: only Frankie is excluded.
+  same overnight ceiling Must-have: only Frankie moves to last place.
 
 These cases are covered by `backend/tests/test_recommendation_fixtures.py` using
 the authenticated API and a temporary viewer in the isolated test database.
@@ -261,8 +261,11 @@ hide eligible recommendations offer a reset.
 `GET /api/recommendations` requires the existing signed-in session and returns
 `{"recommendations": [...]}` with `Cache-Control: no-store`. No user ID parameter
 is accepted. Unauthenticated requests return the usual JSON error with HTTP 401.
-An empty list means no visible pair has both verified requirements and two
-assessable directional averages.
+Discover ranks people who meet both sets of must-haves first. A confirmed
+conflict on either side places a profile in the last group, even below a
+passing profile with 0% flexible fit. Each group sorts by flexible compatibility
+and then ID by default. Alternative sorts also keep conflicts last.
+Missing required answers, different cities and unscorable pairs remain omitted.
 
 The `/app` screen uses this endpoint as its source list. Neighborhood, monthly
 budget, move-in date, lifestyle, and minimum compatibility filters operate together
@@ -272,10 +275,9 @@ come from the eligible source list. Minimum compatibility compares the original
 name, budget, and move-in sorting are optional. Reset clears filters and sorting
 without adding excluded candidates.
 
-`/app/roommates/:id` reloads recommendations and the viewer's housing preferences.
-It displays only a currently eligible recommendation, using its mutual score and
-the backend's field results in two clearly labeled directional breakdowns. An old
-link to an excluded candidate shows an unavailable message. Discovery URL filters
+`/app/roommates/:id` loads the authorized detail and the viewer's housing preferences.
+A conflict badge replaces the match percentage on cards. Details show whose
+must-haves conflict, the flexible fit, and both directional breakdowns. Discovery URL filters
 are retained on profile links and the back link. Authentication, loading, and retry
 behavior use the existing API client and page patterns.
 
@@ -284,20 +286,18 @@ Each recommendation contains:
 | Property | Meaning |
 | --- | --- |
 | `roommate` | The existing `/api/roommates/<id>` profile object, including housing, answers, lifestyle, and photo URL; no email or credentials |
-| `mutual_score` | Unrounded number from 0 to 100; sort descending, with ascending roommate ID for ties |
+| `mutual_score` | Unrounded flexible compatibility from 0 to 100 within each group |
 | `viewer_to_candidate` | How well the candidate meets the signed-in viewer's preferences |
 | `candidate_to_viewer` | How well the viewer meets the candidate's preferences |
 
-Each direction includes `score` (0–1), `requirements_passed` (true for returned
-pairs), `assessed_flexible_count`, and `fields`. Field details contain `section`
+Each direction includes `score` (0–1), `requirements_passed` (per direction), `assessed_flexible_count`, and `fields`. Field details contain `section`
 (`housing` or `lifestyle`), `field`, `score` (0–1 or null), `is_requirement`,
 `status`, and `included_in_average`. Lifestyle details also contain the directional
 `preference` and the other person's `personal_answer`.
 
 Statuses are `assessed` for a known flexible comparison, `passed` for a verified
 must-have, `missing` for an unknown comparison, and `no_preference` for an explicit
-unrestricted preference. Internally, `conflict` identifies a failed must-have;
-those pairs never appear in the response. A missing must-have also excludes the
+unrestricted preference. `conflict` identifies a failed must-have in the last group. A missing must-have also excludes the
 pair. Passed requirements, missing values, and explicit no-preference values add
 no weight; an assessed zero does. If either direction has no flexible comparisons,
 the pair is unscored and omitted. Otherwise the mutual score is
@@ -449,7 +449,9 @@ choices with the actual `app.matching.match_candidates` service used by
 `backend/tests/fixtures/matching_baseline.json`; it does not access your account,
 start Flask, or write to any database. An isolated authenticated-endpoint test
 checks all five scenarios and verifies that these fixture answers still match
-the seed definitions.
+the seed definitions. The blind prompt asks the agent to rule out conflicts,
+so the evaluation compares the first group only. Discover additionally passes
+`include_conflicts=True` to show known conflicts after that group.
 
 From the repository root, use the existing backend environment:
 

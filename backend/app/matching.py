@@ -170,8 +170,8 @@ def matrix_direction(matrices, viewer_row, candidate_row, total):
             "assessed_flexible_count": count, "fields": fields}
 
 
-def match_candidates(viewer_id, profiles):
-    """Score only the viewer's two directions, returning eligible results by user ID."""
+def match_candidates(viewer_id, profiles, *, include_conflicts=False):
+    """Score both directions, optionally retaining known conflicts for Discover."""
     viewer = profiles[viewer_id]
     city = normalize_location(viewer["housing"].get("city"))
     pool = {uid: person for uid, person in profiles.items()
@@ -187,9 +187,15 @@ def match_candidates(viewer_id, profiles):
     for index, uid in enumerate(candidate_ids):
         first = matrix_direction(matrices, viewer_row, rows[index], forward[index])
         second = matrix_direction(matrices, rows[index], viewer_row, reverse[index])
-        if any(not direction["requirements_passed"] or direction["score"] is None
-               for direction in (first, second)):
+        if first["score"] is None or second["score"] is None:
             continue
+        if not (first["requirements_passed"] and second["requirements_passed"]):
+            # An unknown requirement cannot be treated as a confirmed mismatch.
+            if not include_conflicts or any(
+                field["is_requirement"] and field["status"] == "missing"
+                for direction in (first, second) for field in direction["fields"]
+            ):
+                continue
         a, b = first["score"], second["score"]
         mutual = 200 * (a * b) / (a + b) if a > 0 and b > 0 else 0.0
         results[uid] = {"mutual_score": mutual, "viewer_to_candidate": first,
@@ -204,6 +210,6 @@ def assess(person, other):
     return matrix_direction(matrices, 0, 1, total)
 
 
-def match(viewer, candidate):
-    """Return the matrix-backed result for an eligible, assessable pair."""
-    return match_candidates(0, {0: viewer, 1: candidate}).get(1)
+def match(viewer, candidate, *, include_conflicts=False):
+    """Apply the same requirement policy to a single pair as to the batch."""
+    return match_candidates(0, {0: viewer, 1: candidate}, include_conflicts=include_conflicts).get(1)

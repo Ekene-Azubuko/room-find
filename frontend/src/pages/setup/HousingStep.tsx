@@ -22,7 +22,7 @@ export function HousingStep({
           <strong>Must-have vs. Flexible</strong>
           <p>
             Must-have means non-negotiable. Flexible means you would consider
-            alternatives. Recommendations must meet both people’s must-haves.
+            alternatives. People who meet both sets of must-haves appear first.
           </p>
         </div>
       </aside>
