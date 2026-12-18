@@ -30,6 +30,9 @@ def read_json(path):
 
 def git_value(*arguments):
     """Record repository provenance without reading environment secrets."""
+    if not (ROOT / ".git").exists():
+        # The standalone lab image includes source hashes but no repository metadata.
+        return "unavailable (source snapshot)"
     return subprocess.check_output(["git", *arguments], cwd=ROOT, text=True).strip()
 
 
@@ -40,7 +43,7 @@ def source_hashes():
     return {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest() for path in paths}
 
 
-def prepare_evaluation(args):
+def prepare_evaluation(args, *, custom_viewer=None):
     """Create a new run directory containing real app results and every blind payload."""
     scenario_names = list(SCENARIOS) if args.scenario == "all" else [args.scenario]
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -54,10 +57,12 @@ def prepare_evaluation(args):
                 "git_commit": git_value("rev-parse", "HEAD"), "git_branch": git_value("branch", "--show-current"),
                 "git_status": git_value("status", "--short"), "source_hashes": source_hashes(), "trials": []}
     for name in scenario_names:
-        viewer = scenario_viewer(baseline, SCENARIOS[name])
+        # The lab can supply a validated fictional viewer while keeping all six fixtures fixed.
+        viewer = custom_viewer if custom_viewer is not None else scenario_viewer(baseline, SCENARIOS[name])
+        overrides = {"custom_viewer": True} if custom_viewer is not None else SCENARIOS[name]
         folder = directory / name
         folder.mkdir()
-        write_json(folder / "scenario.json", {"overrides": SCENARIOS[name],
+        write_json(folder / "scenario.json", {"overrides": overrides,
                    "inputs": {"viewer": viewer, "candidates": candidates},
                    "app": app_recommendations(viewer, candidates)})
         for repeat in range(1, args.repeats + 1):

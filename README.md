@@ -657,3 +657,7 @@ questions and a section introduction. Existing question keys (including the exis
 roommate dynamic topic), answer choices, saved data, requirements, and matching
 calculations are unchanged. Required roommate answers still need to be completed
 in Roommate Filters before onboarding can finish.
+
+## Matching lab
+
+Explore the production scoring matrices and compare blind rankings with editable, fictional profiles. See the [isolated matching lab guide](lab/README.md) for startup, OpenAI evaluations, JSON imports and downloadable reports. The normal application startup stays independent.

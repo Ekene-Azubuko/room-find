@@ -1,0 +1,20 @@
+name: room-find-lab
+services:
+  matching-lab:
+    build:
+      context: .
+      dockerfile: lab/Dockerfile
+    env_file:
+      - path: ./lab/.env
+        required: false
+    volumes:
+      - lab_reports:/work/evaluation_runs
+    ports:
+      - "127.0.0.1:${LAB_PORT:-3100}:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 6
+volumes:
+  lab_reports:

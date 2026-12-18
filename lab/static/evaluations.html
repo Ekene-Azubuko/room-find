@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Agent testing · Room Find</title>
+    <link rel="stylesheet" href="/static/lab.css" />
+    <link rel="stylesheet" href="/static/evaluations.css" />
+  </head>
+  <body>
+    <header>
+      <div><i>Room Find</i>　/　<small>Methods</small></div>
+      <nav>
+        <a href="/matrix">Matrix explorer</a
+        ><a class="active" href="/agent">Agent testing</a>
+      </nav>
+      <small>Sample profiles</small>
+    </header>
+    <main id="study">
+      <div class="bar">
+        <h1>Choose a scenario</h1>
+        <button id="create">＋ New scenario</button>
+      </div>
+      <p class="muted">
+        An AI agent plays the person looking for a roommate. It ranks six
+        anonymous candidates without seeing Room Find’s scores. Compare their
+        choices below.
+      </p>
+      <div id="scenarios" class="tabs" aria-label="Scenarios"></div>
+      <div class="bar">
+        <div id="intro"></div>
+        <a href="#results" class="link">Jump to results ↓</a>
+      </div>
+      <div id="profiles"></div>
+      <div class="bar runbar">
+        <div>
+          <button class="link" id="settings"></button
+          ><span class="muted" id="cost"></span>
+        </div>
+        <button id="start" class="primary" disabled>Run scenario</button>
+      </div>
+      <p id="error" role="alert"></p>
+      <div id="results">
+        <div class="bar">
+          <h1>Trial results</h1>
+          <label id="past">Saved run　<select id="history"></select></label>
+        </div>
+        <div id="status" role="status"></div>
+        <div id="trials" class="tabs" aria-label="Trials"></div>
+        <div id="outcome"></div>
+        <div id="report"></div>
+      </div>
+      <p class="muted foot">
+        Want to test the five people in the matrix instead?
+        <a class="link" href="/agent/custom">Test edited profiles</a>
+      </p>
+    </main>
+    <dialog id="new">
+      <form id="copy">
+        <div class="bar">
+          <h1>New scenario</h1>
+          <button type="button" class="link" data-close>Cancel</button>
+        </div>
+        <p id="source"></p>
+        <label
+          >Scenario name<input
+            name="title"
+            required
+            maxlength="65"
+            placeholder="e.g. Quiet evenings, firm budget"
+        /></label>
+        <h2>Viewer lifestyle</h2>
+        <div id="habits"></div>
+        <h2>Housing plans</h2>
+        <div id="plans"></div>
+        <p role="alert"></p>
+        <button class="primary">Save as new scenario</button>
+      </form>
+    </dialog>
+    <dialog id="options">
+      <form id="config">
+        <div class="bar">
+          <h2>Run settings</h2>
+          <button type="button" class="link" data-close>Cancel</button>
+        </div>
+        <label
+          >OpenAI model<input
+            name="model"
+            required
+            maxlength="128"
+            placeholder="Model ID"
+        /></label>
+        <label
+          >Trials per scenario<input
+            type="number"
+            name="repeats"
+            min="1"
+            max="10"
+            value="3"
+            required
+        /></label>
+        <label
+          >Shuffle seed<input
+            type="number"
+            name="seed"
+            min="0"
+            max="4294967295"
+            value="42"
+            required
+        /></label>
+        <label
+          >Maximum completion tokens<input
+            type="number"
+            name="max_completion_tokens"
+            min="1"
+            max="16384"
+            value="4096"
+            required
+        /></label>
+        <button class="primary">Apply settings</button>
+      </form>
+    </dialog>
+    <script type="module" src="/static/evaluations.js"></script>
+  </body>
+</html>

@@ -1,0 +1,12 @@
+**
+!lab/*.py
+!lab/requirements.txt
+!lab/static/**
+!backend/app/matching.py
+!backend/app/validation.py
+!backend/app/preferences/questions.py
+!backend/app/preferences/validation.py
+!scripts/evaluation_core.py
+!scripts/evaluation_report.py
+!scripts/evaluate_roommates.py
+!backend/tests/fixtures/matching_baseline.json
