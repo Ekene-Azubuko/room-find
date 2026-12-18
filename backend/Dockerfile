@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.12-slim AS base
 
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
@@ -10,4 +10,9 @@ COPY app ./app
 COPY migrations ./migrations
 
 EXPOSE 5000
+FROM base AS production
+RUN pip install --no-cache-dir gunicorn==23.0.0
+CMD ["gunicorn", "--workers", "1", "--threads", "3", "--bind", "0.0.0.0:5000", "app:create_app()"]
+
+FROM base AS development
 CMD ["python", "-m", "flask", "--app", "app:create_app", "run", "--host=0.0.0.0"]

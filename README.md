@@ -438,7 +438,7 @@ room-find/
 │   └── vite.config.ts           # Local development server and API proxy
 ├── deploy/nginx.conf            # Docker frontend serving and API proxy
 ├── docs/                        # API reference and diagrams
-└── .github/workflows/backend.yml # Backend CI
+└── .github/workflows/backend.yml # CI and DigitalOcean deployment
 ```
 
 ## Blind simulated-viewer evaluation
@@ -663,3 +663,30 @@ in Roommate Filters before onboarding can finish.
 ## Matching lab
 
 Explore the production scoring matrices and compare blind rankings with editable, fictional profiles. See the [isolated matching lab guide](lab/README.md) for startup, OpenAI evaluations, JSON imports and downloadable reports. The normal application startup stays independent.
+
+## Continuous deployment
+
+The Room Find CI/CD workflow tests pull requests to `main` and pushes to
+`main`. It runs the backend suite against disposable PostgreSQL, the offline
+lab tests, frontend tests and a production frontend build. A successful push
+to `main` deploys the app and lab at https://roomfind.duckdns.org. Check
+GitHub Actions for progress and the deployed commit. Re-run a failed job
+after fixing a transient server problem. Superseded commits are skipped.
+
+The GitHub `production` environment allows only the `main` branch. It holds
+the secret `DROPLET_DEPLOY_KEY` and variables `DROPLET_HOST` and
+`DROPLET_KNOWN_HOSTS` (the pinned SSH host entry). Application secrets stay
+on the Droplet. The deployment account's restricted SSH key invokes only
+`sudo -n /usr/local/sbin/roomfind-deploy`. That root-owned executable is
+installed separately from `deploy/deploy.sh`. Review changes to it before
+reinstalling it on the host. Treat push access to main as production access.
+
+The script fast-forwards /opt/room-find, builds images sequentially, upgrades
+the database, starts healthy services and checks HTTPS and lab access control.
+It keeps both Compose projects' named volumes. The server's
+`/etc/room-find/compose.override.yaml` selects the backend production build
+target, removes the development bind mount and enables secure cookies.
+`/etc/room-find/lab.override.yml` loads the private lab access settings.
+The last verified SHA is recorded in `/var/lib/roomfind-deployed-sha`.
+There is no automatic rollback of database migrations. Back up PostgreSQL
+before deploying destructive schema changes.
