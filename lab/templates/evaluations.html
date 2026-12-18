@@ -1,20 +1,21 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <base href="{{ '/lab/' if hosted else '/' }}" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Agent testing · Room Find</title>
-    <link rel="stylesheet" href="/static/lab.css" />
-    <link rel="stylesheet" href="/static/evaluations.css" />
+    <link rel="stylesheet" href="static/lab.css" />
+    <link rel="stylesheet" href="static/evaluations.css" />
   </head>
   <body>
     <header>
       <div><i>Room Find</i>　/　<small>Methods</small></div>
       <nav>
-        <a href="/matrix">Matrix explorer</a
-        ><a class="active" href="/agent">Agent testing</a>
+        <a href="matrix">Matrix explorer</a
+        ><a class="active" href="agent">Agent testing</a>
       </nav>
-      <small>Sample profiles</small>
+      {% if hosted %}<form action="lock" method="post"><button class="link">Lock lab</button></form>{% else %}<small>Sample profiles</small>{% endif %}
     </header>
     <main id="study">
       <div class="bar">
@@ -52,7 +53,7 @@
       </div>
       <p class="muted foot">
         Want to test the five people in the matrix instead?
-        <a class="link" href="/agent/custom">Test edited profiles</a>
+        <a class="link" href="agent/custom">Test edited profiles</a>
       </p>
     </main>
     <dialog id="new">
@@ -120,6 +121,6 @@
         <button class="primary">Apply settings</button>
       </form>
     </dialog>
-    <script type="module" src="/static/evaluations.js"></script>
+    <script type="module" src="static/evaluations.js"></script>
   </body>
 </html>

@@ -1,12 +1,13 @@
-"""Local-only HTTP interface for the matching lab."""
+"""Local and access-controlled hosted interface for the matching lab."""
 import json
 import secrets
 import os
 import evaluations
 
-from flask import Flask, request, redirect
+from flask import Flask, request, redirect, render_template
 from werkzeug.exceptions import HTTPException, BadRequest
 import agent
+from access import protect_lab
 from profiles import NAMES, QUESTIONS_BY_KEY, HOUSING_FLAGS, decode, matrix, samples
 from evaluation_core import json_value
 
@@ -20,6 +21,9 @@ app.register_blueprint(evaluations.routes)
 app.config.update(MAX_CONTENT_LENGTH=131072, TRUSTED_HOSTS=["localhost", "127.0.0.1"])
 
 
+protect_lab(app)
+
+
 @app.errorhandler(HTTPException)
 def error_response(error):
     """Keep failed requests readable without exposing tracebacks."""
@@ -29,14 +33,14 @@ def error_response(error):
 @app.get("/")
 def root():
     """Open the matrix by default."""
-    return redirect("/matrix")
+    return redirect("/lab/agent" if os.getenv("LAB_PUBLIC_HOST") else "/matrix")
 
 
 @app.get("/matrix")
 @app.get("/agent/custom")
 def page():
     """Serve the same browser editor for both deep links."""
-    return app.send_static_file("index.html")
+    return render_template("index.html", hosted=bool(os.getenv("LAB_PUBLIC_HOST")))
 
 
 @app.get("/health")

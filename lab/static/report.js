@@ -200,7 +200,7 @@ export function scenarioReport(run, name, offline = false) {
   const links =
     offline || run.running
       ? ""
-      : `<div class="links"><button id="save" class="link">Download report</button><a class="link" href="/api/runs/${run.id}/evidence.zip?scenario=${run.scenario}">Evidence ZIP</a></div>`;
+      : `<div class="links"><button id="save" class="link">Download report</button><a class="link" href="api/runs/${run.id}/evidence.zip?scenario=${run.scenario}">Evidence ZIP</a></div>`;
   return `<div class="bar"><h1>${run.running ? "Interim report" : "Scenario report"}</h1>${links}</div>
  <h2>${esc(name)}</h2>
  <p class="muted">${esc(run.model)} · Seed ${run.seed} · ${valid.length} of ${run.trials.length} valid · ${run.id}</p>

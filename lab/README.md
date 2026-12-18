@@ -62,3 +62,20 @@ NODE_PATH="$qa/node_modules" node lab/tests/browser.mjs
 ```
 
 The test uses an isolated browser context, synthetic answers and no live requests. It writes screenshots to /tmp/rfl*.png.
+
+## Shared access over HTTPS
+
+For a hosted lab, set `LAB_PUBLIC_HOST` to the public hostname and
+`LAB_ACCESS_KEY` to a random secret of at least 16 characters in the lab
+environment. Keep these settings outside Git. A reverse proxy must serve
+`/lab/` over HTTPS, strip the prefix before forwarding to port 3100,
+preserve the public Host header and rate-limit POST requests to `/lab/unlock`.
+Keep port 3100 bound to loopback. Without a public host the local setup
+accepts only localhost and 127.0.0.1 and does not ask for a key.
+
+The shared key grants access to the entire lab, including saved evidence,
+scenario creation and paid requests when OpenAI is configured. Sessions
+expire after eight hours or when the single Gunicorn worker restarts.
+Use **Lock lab** to sign out. Rotate the key and recreate the container to
+revoke all sessions. The single worker keeps the in-process evaluation lock
+and job state consistent across requests.

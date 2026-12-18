@@ -7,7 +7,7 @@ import re
 import threading
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from flask import Blueprint, request, send_file
+from flask import Blueprint, request, send_file, render_template
 from werkzeug.exceptions import BadRequest, Conflict, NotFound
 
 import evaluate_roommates as runner
@@ -25,7 +25,7 @@ active = None
 @routes.get("/agent")
 def dashboard():
     """Open the CLI dashboard independently of the editable profile tester."""
-    return send_file("static/evaluations.html")
+    return render_template("evaluations.html", hosted=bool(os.getenv("LAB_PUBLIC_HOST")))
 
 
 def directory(run_id):

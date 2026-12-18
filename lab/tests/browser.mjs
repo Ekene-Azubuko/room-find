@@ -61,7 +61,7 @@ for (const width of [1312, 834, 375]) {
   assert.equal(await input("noise").inputValue(), "1");
   await act("reset");
   await p.locator(".grid").waitFor();
-  await click('a[href="/agent"]');
+  await click('a[href="agent"]');
   await p.locator('[data-scenario="baseline"]').waitFor();
   await shot("script");
   await click('[data-scenario="viewer_with_pet"]');
@@ -80,7 +80,7 @@ for (const width of [1312, 834, 375]) {
   await click("#settings");
   await p.locator("input[name=repeats]").fill("1");
   await p.locator("#options [data-close]").click();
-  await click('a[href="/agent/custom"]');
+  await click('a[href="agent/custom"]');
   await importExample();
   await p.locator(".ranking").waitFor();
   await shot("agent");

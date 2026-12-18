@@ -158,6 +158,15 @@ img[src="/images/silhouette.svg"] {
   text-align: center;
   color: var(--muted);
 }
+.discovery-empty > p {
+  max-width: 54ch;
+}
+.discovery-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
 .discovery-empty h2 {
   color: var(--text);
   font-size: 23px;

@@ -399,16 +399,21 @@ export function RecommendationResults({
           <p>
             {recommendations.length
               ? "Clear your filters to see all recommendations."
-              : "Check your city and complete any missing answers so we can compare profiles."}
+              : "Set up or edit your profile so we can find roommates in your city. Check your housing details and complete any missing answers in Roommate Filters."}
           </p>
           {recommendations.length > 0 ? (
             <button className="button primary" onClick={() => resetFilters()}>
               Clear filters
             </button>
           ) : (
-            <Link className="button primary" to="/app/filters">
-              Edit preferences
-            </Link>
+            <div className="discovery-empty-actions">
+              <Link className="button primary" to="/setup">
+                Set up or edit profile
+              </Link>
+              <Link className="button secondary" to="/app/filters">
+                Edit preferences
+              </Link>
+            </div>
           )}
         </div>
       )}

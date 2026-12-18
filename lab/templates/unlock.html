@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Lab access · Room Find</title>
+  <style>
+    * { box-sizing:border-box }
+    body { margin:0; color:#191919; font:16px/1.5 Arial,sans-serif }
+    main { max-width:28rem; margin:14vh auto; padding:0 24px }
+    header { padding-bottom:18px; border-bottom:1px solid; font:italic 24px Georgia,serif }
+    small { margin-left:14px; font:12px monospace; letter-spacing:.12em; color:#626262 }
+    h1 { font:normal 34px Georgia,serif; margin:32px 0 12px }
+    p { color:#555; margin:0 0 24px }
+    label { font-weight:bold }
+    input,button { width:100%; font:inherit; border:1px solid #888; border-radius:5px; padding:12px; margin:8px 0 }
+    button { background:#191919; color:white; cursor:pointer }
+    [role=alert] { color:#9d2727; margin:0 0 8px }
+  </style>
+</head>
+<body>
+  <main>
+    <header>Room Find <small>/ METHODS</small></header>
+    <h1>Matching lab</h1>
+    <p>Enter your access key to explore the compatibility matrix and agent tests.</p>
+    <form method="post" action="/lab/unlock">
+      <input type="hidden" name="target" value="{{ target }}">
+      <label for="key">Access key</label>
+      <input id="key" type="password" name="key" required autocomplete="current-password" autofocus>
+      {% if invalid %}<p role="alert">That key didn’t work. Try again.</p>{% endif %}
+      <button>Open lab</button>
+    </form>
+  </main>
+</body>
+</html>

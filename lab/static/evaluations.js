@@ -79,7 +79,7 @@ const flag = (k) => catalog.flags[k] || "city_is_requirement";
 /** Fetch lab data without sending a request to the model during browsing. */
 async function api(path, body) {
   const response = await fetch(
-    "/api/" + path,
+    "api/" + path,
     body
       ? {
           method: "POST",
@@ -285,7 +285,7 @@ async function load(requested, id, reset = true) {
         seed: 42,
         max_completion_tokens: 4096,
       };
-    window.history.replaceState(null, "", "#" + key);
+    window.history.replaceState(null, "", location.pathname + "#" + key);
     if (redraw) scenario();
     else controls();
     if (

@@ -167,3 +167,37 @@ def test_cli_dashboard(tmp_path, monkeypatch):
     with ZipFile(io.BytesIO(client.get(url + "/evidence.zip?scenario=" + key).data)) as archive:
         assert sum(path.endswith(".raw.json") for path in archive.namelist()) == 3
     assert client.post("/api/runs", json=dict(confirm=True, resume=data["id"])).status_code == 409
+
+
+def test_lab_access(monkeypatch):
+    """Gate hosted pages, data, downloads and paid actions with one scoped cookie."""
+    from flask import Flask
+    from access import protect_lab
+
+    site = Flask("server")
+    monkeypatch.setenv("LAB_PUBLIC_HOST", "example.org")
+    monkeypatch.delenv("LAB_ACCESS_KEY", raising=False)
+    with pytest.raises(RuntimeError):
+        protect_lab(site)
+    monkeypatch.setenv("LAB_ACCESS_KEY", "temporary-test-key")
+    protect_lab(site)
+    site.register_blueprint(evaluations.routes)
+    client = site.test_client()
+    origin = "https://example.org"
+    assert b"Open lab" in client.get("/agent", base_url=origin).data
+    for path in ["/api/runs", "/api/runs/id/evidence.zip", "/static/lab.js"]:
+        assert client.get(path, base_url=origin).status_code == 401
+    for path in ["/api/live", "/api/runs", "/api/scenarios"]:
+        assert client.post(path, base_url=origin).status_code == 401
+    assert client.post("/unlock", base_url=origin, data={"key": "wrong"}).status_code == 401
+    response = client.post("/unlock", base_url=origin, data={
+        "key": "temporary-test-key", "target": "//other.example"})
+    assert response.location == "/lab/agent"
+    for flag in ["Secure", "HttpOnly", "SameSite=Strict", "Path=/lab"]:
+        assert flag in response.headers["Set-Cookie"]
+    # Nginx removes /lab before dispatching to Flask.
+    cookie = client.get_cookie("__Secure-roomfind-lab", domain="example.org", path="/lab")
+    client.set_cookie(cookie.key, cookie.value, domain="example.org")
+    assert b"Choose a scenario" in client.get("/agent", base_url=origin).data
+    assert client.post("/lock", base_url=origin).status_code == 303
+    assert client.get_cookie(cookie.key, domain="example.org", path="/lab") is None

@@ -10,3 +10,5 @@
 !scripts/evaluation_report.py
 !scripts/evaluate_roommates.py
 !backend/tests/fixtures/matching_baseline.json
+
+!lab/templates/**

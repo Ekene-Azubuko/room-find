@@ -1,16 +1,17 @@
 <!doctype html>
 <html lang="en">
+  <base href="{{ '/lab/' if hosted else '/' }}" />
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Room Find · Methods</title>
-  <link rel="stylesheet" href="/static/lab.css" />
+  <link rel="stylesheet" href="static/lab.css" />
   <body>
     <header>
       <div><i>Room Find</i>　/　<small>Methods</small></div>
       <nav>
-        <a href="/matrix">Matrix explorer</a><a href="/agent">Agent testing</a>
+        <a href="matrix">Matrix explorer</a><a href="agent">Agent testing</a>
       </nav>
-      <small>Sample profiles</small>
+      {% if hosted %}<form action="lock" method="post"><button class="link">Lock lab</button></form>{% else %}<small>Sample profiles</small>{% endif %}
     </header>
     <main>
       <aside></aside>
@@ -19,6 +20,6 @@
         <div id="work" aria-live="polite">Loading profiles…</div>
       </section>
     </main>
-    <script type="module" src="/static/lab.js"></script>
+    <script type="module" src="static/lab.js"></script>
   </body>
 </html>

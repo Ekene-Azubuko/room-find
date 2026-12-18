@@ -5,7 +5,7 @@ const {
   profiles: defaults,
   flags,
   configured,
-} = await fetch("/api/config").then((r) => r.json());
+} = await fetch("api/config").then((r) => r.json());
 const store = "room-find-lab:profiles:v1";
 const work = $("#work"),
   side = $("aside"),
@@ -58,7 +58,7 @@ let data,
   version = 0,
   busy = false,
   advanced = false;
-const isAgent = () => location.pathname === "/agent/custom";
+const isAgent = () => location.pathname.endsWith("/agent/custom");
 const esc = (s) =>
   String(s)
     .replaceAll("&", "&amp;")
@@ -151,7 +151,7 @@ function editor() {
 
 /** Post only local data and bound the wait for a provider response. */
 async function post(action, body) {
-  const response = await fetch("/api/" + action, {
+  const response = await fetch("api/" + action, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -441,7 +441,7 @@ function agentPage() {
           ? " (required)"
           : ""),
     );
-  work.innerHTML = `<div class="tabs"><a class="link" href="/agent">Evaluation script</a><b>Edited profiles</b></div><div class="bar"><h1>Blind agent test</h1><code>Blind input</code></div>
+  work.innerHTML = `<div class="tabs"><a class="link" href="agent">Evaluation script</a><b>Edited profiles</b></div><div class="bar"><h1>Blind agent test</h1><code>Blind input</code></div>
  <div class="actions">Viewer<select id="viewer" aria-label="Viewer">${names.map((n, i) => option(i, n, viewer)).join("")}</select>
 
  ${btn("live", "Run agent test", "primary", configured ? "" : "disabled")}</div>
@@ -596,7 +596,7 @@ function navigate(path) {
       a.classList.toggle(
         "active",
         a.pathname === location.pathname ||
-          (a.pathname === "/agent" && isAgent()),
+          (a.pathname.endsWith("/agent") && isAgent()),
       ),
     );
   if (isAgent() && result && !busy) {
@@ -609,7 +609,7 @@ function navigate(path) {
 
 document.onclick = (e) => {
   const link = e.target.closest("nav a");
-  if (link?.pathname === "/agent") return;
+  if (link?.pathname.endsWith("/agent")) return;
   if (link && !e.ctrlKey && !e.metaKey) {
     e.preventDefault();
     navigate(link.pathname);
@@ -658,7 +658,7 @@ document.onclick = (e) => {
       row = viewer;
       col = selected - 1;
       mode = "Mutual";
-      navigate("/matrix");
+      navigate(new URL("matrix", document.baseURI).pathname);
       work.scrollIntoView();
       break;
     case "download": {

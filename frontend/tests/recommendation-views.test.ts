@@ -118,6 +118,8 @@ function resultMarkup(
 test("backend-empty results offer preference editing even when URL filters exist", () => {
   const html = resultMarkup([]);
   assert.match(html, /No recommendations available yet/);
+  assert.match(html, /Set up or edit your profile/);
+  assert.match(html, /href="\/setup"[^>]*>Set up or edit profile/);
   assert.match(html, /complete any missing answers/);
   assert.match(html, /href="\/app\/filters"[^>]*>Edit preferences/);
   assert.doesNotMatch(html, /Clear filters/);
@@ -128,7 +130,7 @@ test("filter-empty results offer reset instead of suggesting no eligible candida
   assert.match(html, /No recommendations match these filters/);
   assert.match(html, /Clear filters/);
   assert.doesNotMatch(html, /No recommendations available yet/);
-  assert.doesNotMatch(html, /Edit preferences/);
+  assert.doesNotMatch(html, /Edit preferences|Set up or edit profile/);
 });
 
 test("cards render legitimate zero scores and preserve query filters in detail links", () => {
