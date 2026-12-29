@@ -1,5 +1,7 @@
 # Room Find
 
+[![Room Find social preview — Live well together. Two mint keys on a shared ring.](frontend/public/images/social-preview.png)](https://roomfind.duckdns.org/)
+
 ## Docker setup
 
 Install Docker with Docker Compose. Run these commands from the repository root.
